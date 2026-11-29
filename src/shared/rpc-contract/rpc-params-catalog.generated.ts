@@ -985,7 +985,9 @@ import {
   GiteaReferenceUrlParams,
   GiteaRepoSelector,
   GiteaServerIdParams,
+  GiteaSubmitPullRequestReview,
   GiteaUpdateIssue,
+  GiteaUpdatePullRequest,
   GiteaWorkItemsList
 } from './source-control/gitea-params'
 import {
@@ -1898,6 +1900,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitea.prFiles': GiteaIssueByNumber,
   'gitea.prMerge': GiteaMergePullRequest,
   'gitea.prReviewComments': GiteaIssueByNumber,
+  'gitea.prSubmitReview': GiteaSubmitPullRequestReview,
+  'gitea.prUpdate': GiteaUpdatePullRequest,
   'gitea.status': null,
   'gitea.testConnection': GiteaServerIdParams,
   'gitea.updateIssue': GiteaUpdateIssue,
