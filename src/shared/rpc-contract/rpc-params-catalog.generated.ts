@@ -974,6 +974,8 @@ import {
   GitTaskFolderMemberDiff
 } from './source-control/git-task-folder-params'
 import {
+  GiteaActionJobLog,
+  GiteaActionRerun,
   GiteaAddIssueComment,
   GiteaAddPullRequestReviewComment,
   GiteaConnectParams,
@@ -1883,6 +1885,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,
+  'gitea.actionJobLog': GiteaActionJobLog,
+  'gitea.actionRerun': GiteaActionRerun,
+  'gitea.actionRuns': GiteaPullRequestChecks,
   'gitea.addIssueComment': GiteaAddIssueComment,
   'gitea.assignees': GiteaRepoSelector,
   'gitea.connect': GiteaConnectParams,
