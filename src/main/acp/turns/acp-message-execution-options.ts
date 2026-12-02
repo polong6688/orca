@@ -89,7 +89,7 @@ export async function prepareAcpMessageOptions(
   if (!requested) {
     return { applied: true }
   }
-  const options = withListedModel(session, requested)
+  const options = withVariantModel(session, withListedModel(session, requested))
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
@@ -246,6 +246,27 @@ function withListedModel(
     }
   }
   return session.options.replacedBackend && listed.length > 0 ? rest : options
+}
+
+/** A concrete variant id names a row plus effort, so later sends prove both independently. */
+function withVariantModel(
+  session: AcpStructuredSession,
+  options: AgentSessionExecutionOptions
+): AgentSessionExecutionOptions {
+  const variant = session.spec.dialect.modelVariant
+  const model = options.model
+  if (!variant || !model) {
+    return options
+  }
+  const parsed = variant.parse(model)
+  if (!parsed || parsed.effort === undefined) {
+    return options
+  }
+  return {
+    ...options,
+    model: parsed.max ? `${parsed.model}/max` : parsed.model,
+    effort: options.effort ?? parsed.effort
+  }
 }
 
 /** The running model's own spelling of an effort it lists under another name. */

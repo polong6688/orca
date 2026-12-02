@@ -6,6 +6,7 @@ import {
   type NativeChatTranscriptAgent
 } from '../../shared/native-chat/native-chat-agent-support'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+import { resolveTraeCliHome } from '../trae/trae-cli-home'
 import {
   claudeProjectsHostDirs,
   codexHomeSessionsDir,
@@ -141,6 +142,7 @@ export async function resolveSessionFilePath(
   // Host hook paths prove a host-launched agent, so its transcript cannot be in a guest.
   const wslTier = !jsonlHookPath
   const resolved = await resolveSessionFileById(
+    agent,
     transcriptAgent,
     sessionId,
     options,
@@ -154,6 +156,7 @@ export async function resolveSessionFilePath(
 }
 
 async function resolveSessionFileById(
+  agent: AgentType,
   transcriptAgent: NativeChatTranscriptAgent,
   sessionId: string,
   options: ResolveSessionFileOptions,
@@ -166,6 +169,15 @@ async function resolveSessionFileById(
   const trimmedId = sessionId.trim()
   if (!trimmedId) {
     return null
+  }
+
+  // TRAE decodes Codex rollouts but stores them under its own CLI home.
+  if (agent === 'trae') {
+    return resolveTiered('trae', trimmedId, [join(resolveTraeCliHome(), 'sessions')], {
+      wslTier,
+      signal,
+      strictErrors: options.strictErrors
+    })
   }
 
   // Explicit roots pin an account; fallback could silently read another account’s transcript.
@@ -188,7 +200,7 @@ async function resolveSessionFileById(
       wslTier,
       accountDirs: codexAccountSessionsDirs,
       findInDirs: (dirs, lookupOptions, resolveHit) =>
-        findFirstInDirs('codex', trimmedId, dirs, lookupOptions, resolveHit),
+        findSessionFileInDirs('codex', trimmedId, dirs, lookupOptions, resolveHit),
       lookupBase: {
         signal,
         assertCurrent: options.assertCurrent,
@@ -236,12 +248,12 @@ async function resolveTiered(
   }
 ): Promise<string | null> {
   const { signal } = options
-  const hit = await findFirstInDirs(agent, sessionId, hostDirs, options)
+  const hit = await findSessionFileInDirs(agent, sessionId, hostDirs, options)
   if (hit) {
     return hit
   }
   const accountDirs = (options.accountDirs?.() ?? []).filter((dir) => !hostDirs.includes(dir))
-  const accountHit = await findFirstInDirs(agent, sessionId, accountDirs, options)
+  const accountHit = await findSessionFileInDirs(agent, sessionId, accountDirs, options)
   if (accountHit || !options.wslTier) {
     return accountHit
   }
@@ -249,11 +261,11 @@ async function resolveTiered(
   // Defer WSL process/filesystem discovery until host roots miss.
   const wslDirs = (await wslAgentSessionsDirs(agent)).filter((dir) => !hostDirs.includes(dir))
   signal?.throwIfAborted()
-  return findFirstInDirs(agent, sessionId, wslDirs, options)
+  return findSessionFileInDirs(agent, sessionId, wslDirs, options)
 }
 
 // Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
-async function findFirstInDirs(
+export async function findSessionFileInDirs(
   agent: SessionIdLookupAgent,
   sessionId: string,
   dirs: readonly string[],
