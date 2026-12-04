@@ -148,7 +148,7 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
         fake.dacls.set(path, sddl)
         resolve()
       }
-      return new Promise((resolve, reject) => {
+      return new Promise<void>((resolve, reject) => {
         if (fake.holdAsync) {
           parked.push(() => settle(resolve, reject))
           return

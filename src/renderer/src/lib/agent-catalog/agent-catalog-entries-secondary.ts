@@ -153,6 +153,14 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.jcode_label', 'Jcode'),
       cmd: 'jcode',
       homepageUrl: 'https://github.com/1jehuang/jcode'
+    },
+    {
+      id: 'doubao',
+      // Why: doubao is explicit-config-only (command override) — the row must exist so Settings can
+      // carry the override even though no marketplace command detects it by its own name.
+      label: translate('auto.lib.agent.catalog.doubao_label', 'Doubao'),
+      cmd: 'doubao',
+      homepageUrl: 'https://www.doubao.com/'
     }
   ]
 }

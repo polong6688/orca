@@ -185,6 +185,7 @@ export async function startLocalWorker(args: {
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,
+      taskSpec: task.spec,
       params,
       requestedWorktree,
       creationTarget,
@@ -229,7 +230,8 @@ export async function startLocalWorker(args: {
     const readiness = {
       agent,
       reusesTerminal: Boolean(params.terminal),
-      creation: placed.terminalCreation
+      creation: placed.terminalCreation,
+      promptCarried: Boolean(placed.promptCarried)
     }
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
@@ -272,6 +274,7 @@ export async function startLocalWorker(args: {
         terminalHandle: handle,
         coordinatorHandle: params.from,
         devMode: params.devMode,
+        promptCarried: Boolean(placement.promptCarried),
         requestId: orchestrationMutation?.requestId ?? started.dispatch.id,
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),

@@ -6,6 +6,7 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
+import { agentPromptRequiredForLaunch } from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
@@ -46,6 +47,8 @@ export type WorkerAgentPlacement = {
   reopened?: ReopenedWorker
   /** Context the fresh agent's Task carries in place of the conversation it could not reopen. */
   extraSpec?: string
+  /** Set when the task rode the launch line (env-carrier); no typed preamble is delivered. */
+  promptCarried?: boolean
 }
 
 type WorkerAgentPlacementArgs = {
@@ -53,6 +56,9 @@ type WorkerAgentPlacementArgs = {
   db: OrchestrationDb
   dispatchId: string
   taskId: string
+  /** The worker task's original bytes; env-carrier agents (doubao) carry them on the launch, so
+   *  the worker starts on its task instead of failing closed on an empty prompt plan. */
+  taskSpec: string
   params: WorkerStartInput
   requestedWorktree: string
   /** Present only when this start creates a worktree. */
@@ -148,7 +154,12 @@ async function launchWorkerAgent(
         target: existing
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
-        launchSource: 'orchestration'
+        launchSource: 'orchestration',
+        // Only agents whose launch cannot be built without the prompt get it here; every other
+        // worker still receives its brief as the typed dispatch preamble after readiness.
+        ...(agentPromptRequiredForLaunch(agent)
+          ? { prompt: { text: args.taskSpec, delivery: 'submit' as const } }
+          : {})
       },
       decidedMode: args.mode,
       vocabulary: WORKER_START_VOCABULARY,
@@ -167,7 +178,12 @@ async function launchWorkerAgent(
             tabId: shell.tabId
           })
         },
-        createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+        createWorktree: async ({
+          startupAgent,
+          promisedAgentChat,
+          onWorkspaceCreated,
+          startupPrompt
+        }) => {
           created = await createWorkerWorktree({
             runtime: args.runtime,
             db: args.db,
@@ -182,6 +198,7 @@ async function launchWorkerAgent(
             agent,
             // The executor withholds the startup agent exactly when the worker is to be a session.
             withAgentTerminal: startupAgent !== undefined,
+            startupPrompt,
             promisedAgentChat,
             onWorkspaceCreated,
             ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
@@ -190,7 +207,10 @@ async function launchWorkerAgent(
           return {
             worktreeId: created.worktree.id,
             startupTerminalHandle: created.terminalHandle,
-            startupTerminalCreation: created.terminalCreation
+            startupTerminalCreation: created.terminalCreation,
+            ...(created.promptRodeLaunchCommand
+              ? { promptRodeLaunchCommand: created.promptRodeLaunchCommand }
+              : {})
           }
         }
       },
@@ -223,6 +243,8 @@ async function launchWorkerAgent(
     terminalCreation: created?.terminalCreation ?? terminalCreation,
     structuredSession,
     setupReceipt: created?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
+    // An env-carrier agent's task rode the launch line; the launch receipt proves it.
+    ...(launched.prompt?.outcome === 'handed-to-terminal' ? { promptCarried: true } : {}),
     ...(launched.warning ? { warning: launched.warning } : {})
   }
 }
@@ -272,20 +294,31 @@ function workerSurfaceFactory(
         fence: session.fence
       }
     },
-    createTerminalAgent: async ({ worktreeId }) => {
+    createTerminalAgent: async ({ worktreeId, startupPrompt }) => {
       recordSurfaceStage(worktreeId)
+      let promptRodeLaunchCommand = false
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
         agent,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         taskId: args.taskId,
+        reportDispatchId: args.dispatchId,
+        ...(startupPrompt
+          ? {
+              startupPrompt,
+              onStartupPromptCarry: (carried: boolean) => {
+                promptRodeLaunchCommand = carried
+              }
+            }
+          : {}),
         effects: args.effects
       })
       onTerminalCreation(terminal)
       return {
         handle: terminal.handle,
         terminalCreation: terminal,
+        ...(startupPrompt ? { promptRodeLaunchCommand } : {}),
         ...(terminal.warning ? { warning: terminal.warning } : {})
       }
     }

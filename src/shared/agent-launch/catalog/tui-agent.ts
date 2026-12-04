@@ -43,3 +43,4 @@ export type TuiAgent =
   | 'prime-agent' // Prime Agent (Prime Intellect)
   | 'dsh' // DeepSeek Harness (`dsh`, launched through its `dsh-tui` terminal profile)
   | 'jcode'
+  | 'doubao' // Doubao (ByteDance); launched via explicit user command override, env-carrier task delivery

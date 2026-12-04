@@ -237,12 +237,18 @@ async function buildRuntimeAgentTerminalStartupOptions(
     opts.onStartupPromptCarry?.(promptCarried)
   }
 
-  // Account routing rides over the plan's own env, as a local launch's auth patch does.
-  const env = opts.accountEnv ? { ...startupPlan.env, ...opts.accountEnv } : startupPlan.env
+  // Account routing rides over the plan's own env and the worker-start report identity, as a
+  // local launch's auth patch does.
+  const env = opts.accountEnv
+    ? { ...startupPlan.env, ...(opts.orchestrationReportEnv ?? {}), ...opts.accountEnv }
+    : {
+        ...startupPlan.env,
+        ...(opts.orchestrationReportEnv ?? {})
+      }
   return {
     ...opts,
     command: startupPlan.launchCommand,
-    ...(env ? { env } : {}),
+    ...(Object.keys(env).length > 0 ? { env } : {}),
     launchConfig: startupPlan.launchConfig,
     launchAgent: agent,
     startupCommandDelivery: startupPlan.startupCommandDelivery,

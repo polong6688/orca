@@ -43,6 +43,9 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
+  /** An env-carrier agent's task rode the launch line: no typed preamble is delivered after
+   *  readiness, the prompt receipt reports handed-to-terminal, and turn start is 'carried'. */
+  promptCarried?: boolean
   setupReceipt: WorkerSetupReceipt
   launchReceipt: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
@@ -61,7 +64,10 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   // Recorded, so a start a restart cuts from here on is known to have handed its brief over.
   db.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
   const deliveryStartedAt = Date.now()
-  const delivery = await deliverWorkerDispatchPreamble({
+  const delivery = args.promptCarried
+    ? // An env-carrier agent's task rode the launch line; there is nothing to type after readiness.
+      { prompt: { delivery: 'submit', outcome: 'handed-to-terminal' } as const }
+    : await deliverWorkerDispatchPreamble({
     runtime,
     db,
     structuredSession,
@@ -81,7 +87,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     kind: 'dispatch_input',
     role: 'agent',
     id: terminalHandle,
-    state: 'accepted'
+    state: args.promptCarried ? 'carried' : 'accepted'
   })
 
   args.onStage('turn_observation')
@@ -89,7 +95,11 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   const promptDelivery = delivery.prompt
   const turnStart: WorkerTurnStartObservation =
     delivery.structuredTurnStart ??
-    (await observeWorkerTurnStart({
+    (args.promptCarried
+      ? // Positive start evidence is the carried launch itself: the adapter ran with the task
+        // (its liveness fact was recorded at readiness), and nothing will be typed here.
+        { verdict: 'carried' }
+      : await observeWorkerTurnStart({
       runtime,
       terminalHandle,
       prompt: promptDelivery,

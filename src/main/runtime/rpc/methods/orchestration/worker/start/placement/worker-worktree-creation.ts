@@ -135,6 +135,8 @@ export async function createWorkerWorktree(args: {
   agent: TuiAgent
   /** Structured creation skips startup agent and TUI trust presets: no PTY menu can consume its first paste. Setup/default tabs still run, matching renderer chat creates. */
   withAgentTerminal: boolean
+  /** Env-carrier agents (doubao) carry the task on the launch command, not typed after readiness. */
+  startupPrompt?: string
   promisedAgentChat?: boolean
   onWorkspaceCreated?: (worktreeId: string) => void
   launchPreferences?: AgentLaunchPreferences
@@ -151,6 +153,7 @@ export async function createWorkerWorktree(args: {
     params.setup
   )
   let terminalCreation: RuntimeTerminalCreate | undefined
+  let promptRodeLaunchCommand = false
   db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
   const created = await runtime.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
@@ -175,6 +178,14 @@ export async function createWorkerWorktree(args: {
           startupAgent: args.agent,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
+          ...(args.startupPrompt
+            ? {
+                startupPrompt: args.startupPrompt,
+                onStartupPromptCarry: (carried: boolean) => {
+                  promptRodeLaunchCommand = carried
+                }
+              }
+            : {}),
           ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
         }
       : {}),
@@ -263,6 +274,7 @@ export async function createWorkerWorktree(args: {
     worktree: created.worktree as Awaited<ReturnType<OrcaRuntimeService['showManagedWorktree']>>,
     terminalHandle,
     terminalCreation,
-    setupReceipt
+    setupReceipt,
+    ...(args.startupPrompt ? { promptRodeLaunchCommand } : {})
   }
 }
