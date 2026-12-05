@@ -133,6 +133,8 @@ export async function createWorkerWorktree(args: {
     from: string
   }
   agent: TuiAgent
+  /** A named custom agent's own command; it launches the created worktree's agent terminal. */
+  launchCommand?: string
   /** Structured creation skips startup agent and TUI trust presets: no PTY menu can consume its first paste. Setup/default tabs still run, matching renderer chat creates. */
   withAgentTerminal: boolean
   /** Env-carrier agents (doubao) carry the task on the launch command, not typed after readiness. */
@@ -146,6 +148,7 @@ export async function createWorkerWorktree(args: {
   terminalHandle: string | undefined
   terminalCreation?: RuntimeTerminalCreate
   setupReceipt: WorkerSetupReceipt
+  promptRodeLaunchCommand?: boolean
 }> {
   const { runtime, db, dispatchId, requestedWorktree, target, params, effects } = args
   const setupDecision = resolveUnattendedSetupDecision(
@@ -178,6 +181,7 @@ export async function createWorkerWorktree(args: {
           startupAgent: args.agent,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
+          ...(args.launchCommand ? { startupLaunchCommand: args.launchCommand } : {}),
           ...(args.startupPrompt
             ? {
                 startupPrompt: args.startupPrompt,

@@ -173,6 +173,7 @@ export async function startWorkerFollowUp(args: {
   const { subject, body } = args.message
   let delivery: WorkerFollowUpDelivery = 'follow_up'
   let reopening = false
+  let doubaoAdapterReopening = false
   let freshInstead = false
   let releasedShellOf: string | undefined
   let receipt: unknown
@@ -199,6 +200,7 @@ export async function startWorkerFollowUp(args: {
             }
           })
           delivery = placement.delivery
+          doubaoAdapterReopening = Boolean(placement.startupEnv)
           const { reopen } = placement
           reopening = Boolean(reopen)
           return {
@@ -234,10 +236,14 @@ export async function startWorkerFollowUp(args: {
     resource &&
     'dispatchId' in started &&
     typeof started.dispatchId === 'string' &&
-    reopening &&
+    (reopening || doubaoAdapterReopening) &&
     !freshInstead
   ) {
-    carryWorkerResumeSession(db, started.dispatchId, resource)
+    carryWorkerResumeSession(
+      db,
+      started.dispatchId,
+      db.getWorkerTerminalResource(resource.id) ?? resource
+    )
   }
   return { kind: 'started', receipt: started }
 }

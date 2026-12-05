@@ -49,6 +49,7 @@ export type RuntimeClientSettings = Pick<
   | 'diffShowWhitespace'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
+  | 'customTuiAgents'
 > & {
   /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
   workspaceCleanupPolicy: WorkspaceCleanupRules

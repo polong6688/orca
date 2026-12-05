@@ -10,6 +10,7 @@ import {
   releaseCommitFieldsForCapturedArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
+import { captureExitedDoubaoResumeSession } from '../follow-up/worker-resume-session-capture'
 import type { WorkerReleaseReceipt } from './worker-release-completion'
 import { receiptForUnchangedRelease } from './worker-terminal-resource-presentation'
 
@@ -39,6 +40,7 @@ export async function settleProvenExitedWorkerTerminal(args: {
     resourceId: resource.id,
     processIncarnation,
     expected: resource,
+    captureResumeSession: (current) => captureExitedDoubaoResumeSession(db, current),
     // The saved session may have moved during the proof; read it from the row being settled.
     output: (current) =>
       releaseCommitFieldsForCapturedArchive(

@@ -48,6 +48,8 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import { captureWorkerResumeSessionWhenAvailable } from '../follow-up/worker-resume-session-capture'
+import { orchestrationTimestampToMs } from '../output/worker-output'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -95,6 +97,7 @@ export async function startLocalWorker(args: {
   const {
     agent,
     launch,
+    customAgent,
     warning: retryLaunchWarning
   } = await resolveLocalWorkerStartLaunch({
     params,
@@ -194,6 +197,9 @@ export async function startLocalWorker(args: {
       mode,
       agent,
       launch,
+      // A named custom agent's own command launches this worker, not the base agent's Settings
+      // command; it is the saved entry's command, resolved on this host.
+      ...(customAgent ? { launchCommand: customAgent.command } : {}),
       effects,
       onStage,
       followUp:
@@ -205,6 +211,15 @@ export async function startLocalWorker(args: {
     terminalHandle = placed.terminalHandle
     const { structuredSession, setupReceipt } = placed
     const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
+    const captureDoubaoSession = async (): Promise<void> => {
+      if (agent !== 'doubao' || workerChat) return
+      const resource = db.getWorkerTerminalResourceByOwner(started.dispatch.id)
+      if (resource) {
+        await captureWorkerResumeSessionWhenAvailable(
+          runtime, db, resource, orchestrationTimestampToMs(started.worker.created_at)
+        )
+      }
+    }
     const setupStage = {
       db,
       dispatchId: started.dispatch.id,
@@ -258,6 +273,7 @@ export async function startLocalWorker(args: {
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
       bindTerminal()
+      await captureDoubaoSession()
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }

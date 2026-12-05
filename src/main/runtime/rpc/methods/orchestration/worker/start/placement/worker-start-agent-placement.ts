@@ -69,6 +69,9 @@ type WorkerAgentPlacementArgs = {
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
   agent: TuiAgent | undefined
+  /** A named custom agent's own command, resolved from the saved entry; it replaces the base
+   *  agent's Settings command for this launch only. */
+  launchCommand?: string
   launch: {
     preferences: AgentLaunchPreferences | undefined
     receipt: OrchestrationWorkerLaunchReceipt
@@ -201,6 +204,7 @@ async function launchWorkerAgent(
             startupPrompt,
             promisedAgentChat,
             onWorkspaceCreated,
+            ...(args.launchCommand ? { launchCommand: args.launchCommand } : {}),
             ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
             effects: args.effects
           })
@@ -301,9 +305,11 @@ function workerSurfaceFactory(
         runtime: args.runtime,
         worktreeId,
         agent,
+        ...(args.launchCommand ? { launchCommand: args.launchCommand } : {}),
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         taskId: args.taskId,
         reportDispatchId: args.dispatchId,
+        ...(args.params.startupEnv ? { startupEnv: args.params.startupEnv } : {}),
         ...(startupPrompt
           ? {
               startupPrompt,

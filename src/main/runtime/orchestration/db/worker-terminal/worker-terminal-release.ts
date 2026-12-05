@@ -117,6 +117,8 @@ type ProvenExitedWorkerTerminalRelease = DeadWorkerTerminalRelease & {
     WorkerTerminalResourceRow,
     'owner_dispatch_id' | 'host_scope' | 'release_state' | 'retained_reason'
   >
+  /** Capture late resume metadata only after the settling transaction has fenced custody. */
+  captureResumeSession?: (resource: WorkerTerminalResourceRow) => void
   /** Called only when the owner itself settles and has no archive yet. */
   output: (resource: WorkerTerminalResourceRow) => DeadWorkerTerminalOutput
 }
@@ -251,7 +253,11 @@ export function releaseDeadWorkerTerminalInTransaction(
   ) {
     return resource
   }
-  const output = recordsOutput ? deriveOutput(resource) : null
+  const captureResumeSession = 'expected' in params ? params.captureResumeSession : undefined
+  captureResumeSession?.(resource)
+  const output = recordsOutput
+    ? deriveOutput(database.getWorkerTerminalResource(resource.id) ?? resource)
+    : null
   if (output) {
     database.storeWorkerTerminalArchive({
       dispatchId: resource.owner_dispatch_id,

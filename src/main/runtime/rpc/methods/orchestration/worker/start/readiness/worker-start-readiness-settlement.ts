@@ -64,9 +64,9 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   // Recorded, so a start a restart cuts from here on is known to have handed its brief over.
   db.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
   const deliveryStartedAt = Date.now()
-  const delivery = args.promptCarried
-    ? // An env-carrier agent's task rode the launch line; there is nothing to type after readiness.
-      { prompt: { delivery: 'submit', outcome: 'handed-to-terminal' } as const }
+  const delivery: Awaited<ReturnType<typeof deliverWorkerDispatchPreamble>> = args.promptCarried
+    ? // An env-carrier agent's task rode the launch line; no terminal prompt was sent here.
+      { prompt: undefined }
     : await deliverWorkerDispatchPreamble({
     runtime,
     db,

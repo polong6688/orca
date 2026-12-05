@@ -177,6 +177,9 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       sessionOptions?: Parameters<typeof buildWorktreeStartupForAgent>[0]['sessionOptions']
       extraAgentArgs?: string
       suppressStartupUpdatePrompt?: boolean
+      /** A named custom agent's own command; it launches this agent instead of the base agent's
+       *  Settings command, for this launch only. */
+      launchCommand?: string
       launchSource?: string
       onPromptCarry?: (carried: boolean) => void
       /** The existing workspace it starts in; absent is a new workspace of `repo`. */
@@ -195,6 +198,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       ...(launchInputs?.sessionOptions ? { sessionOptions: launchInputs.sessionOptions } : {}),
       ...(launchInputs?.extraAgentArgs ? { extraAgentArgs: launchInputs.extraAgentArgs } : {}),
       ...(launchInputs?.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
+      ...(launchInputs?.launchCommand ? { launchCommand: launchInputs.launchCommand } : {}),
       ...(launchInputs?.launchSource ? { launchSource: launchInputs.launchSource } : {}),
       ...(launchInputs?.onPromptCarry ? { onPromptCarry: launchInputs.onPromptCarry } : {}),
       settings: this.store.getSettings(),

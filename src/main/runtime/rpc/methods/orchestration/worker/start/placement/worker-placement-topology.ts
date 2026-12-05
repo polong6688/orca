@@ -66,6 +66,9 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
+  /** A named custom agent's own command; it launches this worker instead of the base agent's
+   *  Settings command, for this launch only. */
+  launchCommand?: string
   launchPreferences?: AgentLaunchPreferences
   taskId: string
   /** Structured completion (doubao workers): dispatch identity for the worker_done report env.
@@ -73,6 +76,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   reportDispatchId?: string
   /** Env-carrier agents (doubao) carry the task on the launch command, not typed after readiness. */
   startupPrompt?: string
+  startupEnv?: Record<string, string>
   onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
 }): Promise<RuntimeTerminalCreate> {
@@ -81,6 +85,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     startupAgent: args.agent,
     launchSource: 'orchestration',
     suppressStartupUpdatePrompt: true,
+    ...(args.launchCommand ? { launchCommand: args.launchCommand } : {}),
     // Doubao workers report completion through the production orchestration mail lane; the
     // adapter consumes these (see doubao-worker-adapter.mjs) only after a real CLI exit 0.
     ...(args.agent === 'doubao' && args.reportDispatchId && process.platform === 'win32'
@@ -94,6 +99,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
         }
       : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
+    ...(args.startupEnv ? { startupEnv: args.startupEnv } : {}),
     ...(args.startupPrompt
       ? {
           startupPrompt: args.startupPrompt,
