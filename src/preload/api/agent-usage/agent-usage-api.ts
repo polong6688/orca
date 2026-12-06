@@ -20,6 +20,10 @@ import type {
   MuseUsageSnapshot
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
 import type {
+  CopilotUsageBreakdownKind,
+  CopilotUsageSnapshot
+} from '../../../shared/agent-usage/analytics/copilot-usage-types'
+import type {
   AntigravityTargetUsageRead,
   CodexRateLimitResetResult,
   RateLimitRuntimeTarget,
@@ -67,6 +71,8 @@ export type CodexUsageApi = UsageProviderApi<CodexUsageSnapshot, CodexUsageBreak
 export type OpenCodeUsageApi = UsageProviderApi<OpenCodeUsageSnapshot, OpenCodeUsageBreakdownKind>
 
 export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdownKind>
+
+export type CopilotUsageApi = UsageProviderApi<CopilotUsageSnapshot, CopilotUsageBreakdownKind>
 
 export type RateLimitsApi = {
   get: () => Promise<RateLimitState>
