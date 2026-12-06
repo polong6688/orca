@@ -2121,7 +2121,10 @@
           "indentation": "отступы",
           "long_lines": "длинные строки",
           "about": "о программе",
-          "aboutTitle": "О приложении"
+          "aboutTitle": "О приложении",
+          "lineNumbers": "номера строк",
+          "gutter": "поле нумерации",
+          "codeBlock": "блок кода"
         }
       },
       "cli": {
@@ -2194,6 +2197,14 @@
         "keywordRunOn": "запустить на",
         "keywordServer": "сервер",
         "title": "Сервер по умолчанию для новых рабочих деревьев"
+      },
+      "markdownSourceLineNumbers": {
+        "title": "Номера строк исходного файла",
+        "description": "Показывает в предпросмотре Markdown и визуальном редакторе номер строки исходного файла для каждого блока."
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "Номера строк в блоках кода",
+        "description": "Нумерует строки блоков кода в предпросмотре Markdown и визуальном редакторе."
       }
     },
     "openInApp": {
