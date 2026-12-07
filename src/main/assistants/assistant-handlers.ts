@@ -10,6 +10,11 @@ import type { FolderWorkspaceCreateResult } from '../../shared/folder-workspaces
 import type { RuntimeGroupFolderCreateInput } from '../runtime/workspaces/creation/runtime-group-folder-setup'
 import { agentHostName } from '../../shared/agent-launch/catalog/agent-host-name'
 import { assistantsRootFolder, isAssistantsProjectGroup } from './assistants-root'
+import {
+  listAssistantChats,
+  openAssistantChat,
+  type AssistantChatsRuntime
+} from './assistant-chats'
 
 type AssistantStore = {
   getSettings(): Pick<GlobalSettings, 'assistants'>
@@ -34,6 +39,18 @@ const AddArgs = lazyZodSchema(() =>
   z.object({ agent: z.string().refine(isNativeChatAgent), folderPath: z.string().trim().min(1) })
 )
 const RemoveArgs = lazyZodSchema(() => z.object({ id: z.string().min(1) }))
+const ChatsArgs = RemoveArgs
+const OpenChatArgs = lazyZodSchema(() =>
+  z.object({ id: z.string().min(1), sessionId: z.string().min(1) })
+)
+
+function assistantNamed(store: AssistantStore, id: string): AssistantRecord {
+  const record = store.getSettings().assistants?.find((entry) => entry.id === id)
+  if (!record) {
+    throw new Error('assistant_not_found')
+  }
+  return record
+}
 
 function assistantsGroup(store: AssistantStore): ProjectGroup {
   const root = assistantsRootFolder()
@@ -90,7 +107,18 @@ export async function removeAssistant(
   await runtime.deleteFolderWorkspace(record.folderWorkspaceId, { discardUnsavedDrafts: true })
 }
 
-export function registerAssistantHandlers(store: AssistantStore, runtime: AssistantRuntime): void {
+export function registerAssistantHandlers(
+  store: AssistantStore,
+  runtime: AssistantRuntime & AssistantChatsRuntime
+): void {
+  ipcMain.handle('assistants:chats', (_event, raw: unknown) => {
+    const args = ChatsArgs.parse(raw)
+    return listAssistantChats(runtime, assistantNamed(store, args.id))
+  })
+  ipcMain.handle('assistants:openChat', (_event, raw: unknown) => {
+    const args = OpenChatArgs.parse(raw)
+    return openAssistantChat(runtime, assistantNamed(store, args.id), args.sessionId)
+  })
   ipcMain.handle('assistants:add', (_event, args: unknown) => addAssistant(store, runtime, args))
   ipcMain.handle('assistants:remove', (_event, args: unknown) =>
     removeAssistant(store, runtime, args)
