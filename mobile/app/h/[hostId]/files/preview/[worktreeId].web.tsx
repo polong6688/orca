@@ -1,6 +1,7 @@
 import { withWorkspaceRoute } from '../../../../../src/navigation/workspace-route'
 import { useLocalSearchParams } from 'expo-router'
 import { useMobileTranslation } from '../../../../../src/i18n/use-mobile-translation'
+import { firstParam } from '../../../../../src/navigation/route-param-reader'
 import { MobileFilePreviewScreen } from '../../../../../src/files/MobileFilePreviewScreen'
 import { normalizeMobileFilePreviewRouteParams } from '../../../../../src/files/preview/mobile-file-preview-route'
 
@@ -10,6 +11,7 @@ export default withWorkspaceRoute(function MobileFilePreviewRoute() {
   const params = useLocalSearchParams<{
     hostId?: string | string[]
     worktreeId?: string | string[]
+    worktreeIdFull?: string | string[]
     relativePath?: string | string[]
     source?: string | string[]
     absolutePath?: string | string[]
@@ -24,5 +26,13 @@ export default withWorkspaceRoute(function MobileFilePreviewRoute() {
     name?: string | string[]
     worktreeName?: string | string[]
   }>()
-  return <MobileFilePreviewScreen route={normalizeMobileFilePreviewRouteParams(params, t)} />
+  // The composite worktree id (uuid::path) loses its ::path half as a path segment; the full id travels in query and wins.
+  const route = normalizeMobileFilePreviewRouteParams(
+    {
+      ...params,
+      worktreeId: firstParam(params.worktreeIdFull) || firstParam(params.worktreeId)
+    },
+    t
+  )
+  return <MobileFilePreviewScreen route={route} />
 })
