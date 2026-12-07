@@ -18,6 +18,7 @@ const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:refreshCopilot',
   'rateLimits:refreshOpenCodeGo',
   'rateLimits:refreshZcode',
+  'rateLimits:refreshMuse',
   'rateLimits:refreshDeepSeek',
   'rateLimits:refreshAntigravity',
   'rateLimits:readUsageForRuntimeTarget',

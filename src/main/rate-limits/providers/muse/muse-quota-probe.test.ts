@@ -1,0 +1,563 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { runProcess } from '@orca/process-host'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { fetchMuseRateLimits } from './muse-usage-fetcher'
+import { acquireMuseProbeClaimLock } from './muse-probe-claim-lock'
+import {
+  deriveMuseAccountKey,
+  readMuseProbeAccountRecord,
+  writeMuseProbeAccountRecord
+} from './muse-probe-policy'
+
+type ProcessSpec = Parameters<typeof runProcess>[0]
+type ProcessResult = Awaited<ReturnType<typeof runProcess>>
+
+const NOW = 1_800_000_000_000
+const HELP_WITH_USAGE =
+  'Usage: muse [options]\n\nCommands:\n  usage  Show allowance\n  serve  Start MSP\n'
+
+const tempDirs: string[] = []
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+function okCmd(stdout: string, code = 0, stderr = ''): ProcessResult {
+  return {
+    stdout,
+    stderr,
+    code,
+    signal: null,
+    timedOut: false
+  }
+}
+
+function makeRunCommand(
+  respond: (spec: ProcessSpec) => ProcessResult
+): (spec: ProcessSpec) => Promise<ProcessResult> {
+  return async (spec) => respond(spec)
+}
+
+function usageJson(options: {
+  used5h?: number
+  usedWeekly?: number
+  asOfMs?: number | null
+  allowance?: 'present' | null
+  reason?: string | null
+}): string {
+  if (options.allowance === null) {
+    return JSON.stringify({
+      schemaVersion: 1,
+      allowance: null,
+      reason: options.reason ?? 'server_sent_no_usage',
+      hint: null
+    })
+  }
+  return JSON.stringify({
+    schemaVersion: 1,
+    allowance: {
+      asOfMs: options.asOfMs ?? NOW - 60_000,
+      tier: 'Muse Code Everyday Usage',
+      window: {
+        usedPercent: options.used5h ?? 15,
+        resetsAtMs: NOW + 3 * 60 * 60_000
+      },
+      weekly: {
+        usedPercent: options.usedWeekly ?? 8,
+        resetsAtMs: NOW + 5 * 24 * 60 * 60_000
+      },
+      source: 'mint'
+    },
+    reason: null,
+    hint: null
+  })
+}
+
+function previousValidForAccount(accountKey: string): ProviderRateLimits {
+  return {
+    provider: 'muse',
+    session: {
+      usedPercent: 42,
+      windowMinutes: 300,
+      resetsAt: NOW + 60_000,
+      resetDescription: null
+    },
+    weekly: {
+      usedPercent: 19,
+      windowMinutes: 10_080,
+      resetsAt: NOW + 3_600_000,
+      resetDescription: null
+    },
+    updatedAt: NOW - 2 * 60 * 60_000,
+    planType: 'Muse Code Everyday Usage',
+    error: null,
+    status: 'ok',
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      probeMode: 'passive',
+      observedAtMs: NOW - 2 * 60 * 60_000,
+      accountKey
+    }
+  }
+}
+
+function previousValidFor(stateDir: string): ProviderRateLimits {
+  return previousValidForAccount(
+    deriveMuseAccountKey({
+      env: { HOME: stateDir },
+      installProgram: '/usr/local/bin/muse'
+    })
+  )
+}
+
+describe('Muse low-cost quota refresh probe coordinator', () => {
+  it('stays disabled by default, preserves same-account stale readings, and scopes fallback by account', async () => {
+    const stateDir = makeTempDir('muse-probe-disabled-')
+    const runServeProbe = vi.fn()
+    const runCommand = vi.fn(
+      makeRunCommand((spec) =>
+        spec.args?.[0] === '--help' ? okCmd(HELP_WITH_USAGE) : okCmd(usageJson({ allowance: null }))
+      )
+    )
+
+    const sameAccount = await fetchMuseRateLimits({
+      runCommand,
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: stateDir }),
+      resolveCwd: () => stateDir,
+      probeStateDir: stateDir,
+      previousReading: previousValidFor(stateDir),
+      runServeProbe,
+      now: () => NOW
+    })
+
+    expect(runServeProbe).not.toHaveBeenCalled()
+    expect(sameAccount.session?.usedPercent).toBe(42)
+    expect(sameAccount.weekly?.usedPercent).toBe(19)
+    expect(sameAccount.usageMetadata?.stale).toBe(true)
+    expect(sameAccount.usageMetadata?.probeMode).toBe('passive')
+
+    // After switching Muse accounts, the previous account's quota must never leak into fallback.
+    const switchedAccount = await fetchMuseRateLimits({
+      runCommand,
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: stateDir }),
+      resolveCwd: () => stateDir,
+      probeStateDir: stateDir,
+      previousReading: previousValidForAccount('different-account-key'),
+      runServeProbe,
+      now: () => NOW
+    })
+
+    expect(switchedAccount.session).toBeNull()
+    expect(switchedAccount.weekly).toBeNull()
+    expect(switchedAccount.status).toBe('unavailable')
+  })
+
+  it('never runs a probe when read-only usage is fresh even if opted in or manually triggered', async () => {
+    const stateDir = makeTempDir('muse-probe-fresh-')
+    const runServeProbe = vi.fn()
+    const runCommand = vi.fn(
+      makeRunCommand((spec) =>
+        spec.args?.[0] === '--help'
+          ? okCmd(HELP_WITH_USAGE)
+          : okCmd(usageJson({ used5h: 11, usedWeekly: 4, asOfMs: NOW - 5 * 60_000 }))
+      )
+    )
+
+    const result = await fetchMuseRateLimits({
+      runCommand,
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: stateDir }),
+      resolveCwd: () => stateDir,
+      probeStateDir: stateDir,
+      probeSettings: { enabled: true, inactivityThresholdMinutes: 60 },
+      allowProbe: true,
+      runServeProbe,
+      now: () => NOW
+    })
+
+    expect(runServeProbe).not.toHaveBeenCalled()
+    expect(result.status).toBe('ok')
+    expect(result.session?.usedPercent).toBe(11)
+    expect(result.usageMetadata?.probeMode).toBe('passive')
+    expect(result.usageMetadata?.observedAtMs).toBe(NOW - 5 * 60_000)
+    expect(result.usageMetadata?.stale).toBe(false)
+  })
+
+  it('blocks probing on API-key billing, no-subscription (even with busy claim), or Contributor Mode env', async () => {
+    const stateDir = makeTempDir('muse-probe-safety-')
+    const runServeProbe = vi.fn()
+    const accountKey = deriveMuseAccountKey({
+      env: { HOME: stateDir },
+      installProgram: '/usr/local/bin/muse'
+    })
+
+    // Hold a live claim lock to ensure definitive non-recoverable passive readings are never masked as busy.
+    const busyClaim = await acquireMuseProbeClaimLock(stateDir, accountKey, NOW, 30_000)
+    expect(busyClaim.acquired).toBe(true)
+    try {
+      const apiKeyUsage = await fetchMuseRateLimits({
+        runCommand: makeRunCommand((spec) =>
+          spec.args?.[0] === '--help'
+            ? okCmd(HELP_WITH_USAGE)
+            : okCmd(usageJson({ allowance: null, reason: 'api_key' }))
+        ),
+        resolveCommand: async () => '/usr/local/bin/muse',
+        resolveEnvironment: async () => ({ HOME: stateDir }),
+        resolveCwd: () => stateDir,
+        probeStateDir: stateDir,
+        probeSettings: { enabled: true },
+        allowProbe: true,
+        previousReading: previousValidForAccount(accountKey),
+        runServeProbe,
+        now: () => NOW
+      })
+      expect(apiKeyUsage.status).toBe('unavailable')
+      expect(apiKeyUsage.session).toBeNull()
+      expect(apiKeyUsage.usageMetadata?.failureKind).toBe('no-subscription')
+      expect(runServeProbe).not.toHaveBeenCalled()
+    } finally {
+      if (busyClaim.acquired) {
+        await busyClaim.release()
+      }
+    }
+
+    const contributorEnv = await fetchMuseRateLimits({
+      runCommand: makeRunCommand((spec) =>
+        spec.args?.[0] === '--help'
+          ? okCmd(HELP_WITH_USAGE)
+          : okCmd(usageJson({ allowance: null, reason: 'server_sent_no_usage' }))
+      ),
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: stateDir, MUSE_CONTRIBUTOR_MODE: '1' }),
+      resolveCwd: () => stateDir,
+      probeStateDir: stateDir,
+      probeSettings: { enabled: true },
+      allowProbe: true,
+      previousReading: previousValidForAccount(accountKey),
+      runServeProbe,
+      now: () => NOW
+    })
+    expect(runServeProbe).not.toHaveBeenCalled()
+    expect(contributorEnv.status).toBe('error')
+    expect(contributorEnv.session?.usedPercent).toBe(42)
+    expect(contributorEnv.usageMetadata?.stale).toBe(true)
+    expect(contributorEnv.error).toContain('Contributor Mode')
+  })
+
+  it('deduplicates concurrent probes in-process and respects cross-session in-flight ledger locks', async () => {
+    const stateDir = makeTempDir('muse-probe-dedupe-')
+    let releaseProbe!: () => void
+    let markProbeStarted!: () => void
+    const probeStarted = new Promise<void>((resolve) => {
+      markProbeStarted = resolve
+    })
+    const probeGate = new Promise<void>((resolve) => {
+      releaseProbe = resolve
+    })
+    const runServeProbe = vi.fn(async () => {
+      markProbeStarted()
+      await probeGate
+      return {
+        provider: 'muse' as const,
+        session: {
+          usedPercent: 12,
+          windowMinutes: 300,
+          resetsAt: NOW + 10_000,
+          resetDescription: null
+        },
+        weekly: {
+          usedPercent: 5,
+          windowMinutes: 10_080,
+          resetsAt: NOW + 50_000,
+          resetDescription: null
+        },
+        updatedAt: NOW,
+        planType: 'Muse Code Everyday Usage',
+        error: null,
+        status: 'ok' as const,
+        usageMetadata: {
+          source: 'cli' as const,
+          attemptedSources: ['cli' as const],
+          probeMode: 'active-probe' as const,
+          observedAtMs: NOW
+        }
+      }
+    })
+    const common = {
+      runCommand: makeRunCommand((spec) =>
+        spec.args?.[0] === '--help' ? okCmd(HELP_WITH_USAGE) : okCmd(usageJson({ allowance: null }))
+      ),
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: stateDir }),
+      resolveCwd: () => stateDir,
+      probeStateDir: stateDir,
+      probeSettings: { enabled: true, cooldownMinutes: 15, probeIntervalMinutes: 30 },
+      runServeProbe,
+      now: () => NOW
+    }
+
+    const first = fetchMuseRateLimits(common)
+    const second = fetchMuseRateLimits(common)
+    await probeStarted
+    releaseProbe()
+    const [r1, r2] = await Promise.all([first, second])
+
+    expect(runServeProbe).toHaveBeenCalledTimes(1)
+    expect(r1.status).toBe('ok')
+    expect(r2.status).toBe('ok')
+    expect(r1.session?.usedPercent).toBe(12)
+    expect(r2.usageMetadata?.probeMode).toBe('active-probe')
+
+    // Cross-session in-flight ledger lock prevents a second probe and preserves stale quota.
+    const otherStateDir = makeTempDir('muse-probe-other-session-')
+    const key = deriveMuseAccountKey({
+      env: { HOME: otherStateDir },
+      installProgram: '/usr/local/bin/muse'
+    })
+    await writeMuseProbeAccountRecord(otherStateDir, key, {
+      inFlightUntilMs: NOW + 30_000,
+      lastProbeStartedAtMs: NOW - 1_000,
+      lastProbeCompletedAtMs: null,
+      lastProbeSucceededAtMs: null,
+      consecutiveFailures: 0,
+      lastFailureAtMs: null,
+      lastError: null
+    })
+    const otherProbe = vi.fn()
+    const skipped = await fetchMuseRateLimits({
+      ...common,
+      resolveEnvironment: async () => ({ HOME: otherStateDir }),
+      resolveCwd: () => otherStateDir,
+      probeStateDir: otherStateDir,
+      previousReading: previousValidForAccount(key),
+      runServeProbe: otherProbe
+    })
+    expect(otherProbe).not.toHaveBeenCalled()
+    expect(skipped.session?.usedPercent).toBe(42)
+    expect(skipped.usageMetadata?.stale).toBe(true)
+  })
+
+  it('verifies failed or stale MSP outcomes via read-only usage and rejects still-stale readings', async () => {
+    const stateDir = makeTempDir('muse-probe-verify-stale-')
+    const key = deriveMuseAccountKey({
+      env: { HOME: stateDir },
+      installProgram: '/usr/local/bin/muse'
+    })
+    const failedProbe = vi.fn(async () => ({
+      provider: 'muse' as const,
+      session: null,
+      weekly: null,
+      updatedAt: NOW,
+      error: 'Muse serve timed out',
+      status: 'error' as const,
+      usageMetadata: {
+        source: 'cli' as const,
+        attemptedSources: ['cli' as const],
+        probeMode: 'active-probe' as const,
+        failureKind: 'server' as const
+      }
+    }))
+
+    // Case 1: verifyReadOnly runs and rejects -> writes failure, clears lock, preserves stale.
+    let rejectVerifyCalls = 0
+    const rejectedVerify = await fetchMuseRateLimits({
+      runCommand: async (spec) => {
+        if (spec.args?.[0] === '--help') {
+          return okCmd(HELP_WITH_USAGE)
+        }
+        rejectVerifyCalls += 1
+        if (rejectVerifyCalls === 1) {
+          return okCmd(usageJson({ allowance: null }))
+        }
+        throw new Error('ENOENT muse spawn failed')
+      },
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: stateDir }),
+      resolveCwd: () => stateDir,
+      probeStateDir: stateDir,
+      probeSettings: { enabled: true, cooldownMinutes: 10, maxRetries: 2 },
+      previousReading: previousValidForAccount(key),
+      runServeProbe: failedProbe,
+      now: () => NOW
+    })
+    expect(rejectVerifyCalls).toBe(2)
+    expect(rejectedVerify.session?.usedPercent).toBe(42)
+    expect(rejectedVerify.usageMetadata?.stale).toBe(true)
+    const afterReject = await readMuseProbeAccountRecord(stateDir, key)
+    expect(afterReject.inFlightUntilMs).toBeNull()
+    expect(afterReject.consecutiveFailures).toBe(1)
+
+    // Case 2: verifyReadOnly runs and returns the same 3-hour-old stale reading -> NOT treated as success.
+    const staleDir = makeTempDir('muse-probe-still-stale-')
+    const staleKey = deriveMuseAccountKey({
+      env: { HOME: staleDir },
+      installProgram: '/usr/local/bin/muse'
+    })
+    let staleVerifyCalls = 0
+    const stillStale = await fetchMuseRateLimits({
+      runCommand: makeRunCommand((spec) => {
+        if (spec.args?.[0] === '--help') {
+          return okCmd(HELP_WITH_USAGE)
+        }
+        staleVerifyCalls += 1
+        return okCmd(usageJson({ used5h: 42, usedWeekly: 19, asOfMs: NOW - 3 * 60 * 60_000 }))
+      }),
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: staleDir }),
+      resolveCwd: () => staleDir,
+      probeStateDir: staleDir,
+      probeSettings: { enabled: true, inactivityThresholdMinutes: 60, maxRetries: 2 },
+      previousReading: previousValidForAccount(staleKey),
+      runServeProbe: failedProbe,
+      now: () => NOW
+    })
+    expect(staleVerifyCalls).toBe(2)
+    expect(stillStale.session?.usedPercent).toBe(42)
+    expect(stillStale.usageMetadata?.stale).toBe(true)
+    const afterStale = await readMuseProbeAccountRecord(staleDir, staleKey)
+    expect(afterStale.consecutiveFailures).toBe(1)
+    expect(afterStale.lastProbeSucceededAtMs).toBeNull()
+
+    // Case 3: MSP returns `ok` with an unchanged stale observedAtMs -> runs verifyReadOnly and recovers if fresh.
+    const staleMspDir = makeTempDir('muse-probe-stale-msp-')
+    const staleMspKey = deriveMuseAccountKey({
+      env: { HOME: staleMspDir },
+      installProgram: '/usr/local/bin/muse'
+    })
+    let mspVerifyCalls = 0
+    const staleMspProbe = vi.fn(async () => ({
+      provider: 'muse' as const,
+      session: {
+        usedPercent: 42,
+        windowMinutes: 300,
+        resetsAt: NOW + 60_000,
+        resetDescription: null
+      },
+      weekly: {
+        usedPercent: 19,
+        windowMinutes: 10_080,
+        resetsAt: NOW + 3_600_000,
+        resetDescription: null
+      },
+      updatedAt: NOW,
+      planType: 'Muse Code Everyday Usage',
+      error: null,
+      status: 'ok' as const,
+      usageMetadata: {
+        source: 'cli' as const,
+        attemptedSources: ['cli' as const],
+        probeMode: 'active-probe' as const,
+        observedAtMs: NOW - 3 * 60 * 60_000
+      }
+    }))
+    const recoveredViaVerify = await fetchMuseRateLimits({
+      runCommand: makeRunCommand((spec) => {
+        if (spec.args?.[0] === '--help') {
+          return okCmd(HELP_WITH_USAGE)
+        }
+        mspVerifyCalls += 1
+        return mspVerifyCalls === 1
+          ? okCmd(usageJson({ allowance: null }))
+          : okCmd(usageJson({ used5h: 17, usedWeekly: 9, asOfMs: NOW - 5_000 }))
+      }),
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: staleMspDir }),
+      resolveCwd: () => staleMspDir,
+      probeStateDir: staleMspDir,
+      probeSettings: { enabled: true, inactivityThresholdMinutes: 60, maxRetries: 2 },
+      previousReading: previousValidForAccount(staleMspKey),
+      runServeProbe: staleMspProbe,
+      now: () => NOW
+    })
+    expect(mspVerifyCalls).toBe(2)
+    expect(recoveredViaVerify.status).toBe('ok')
+    expect(recoveredViaVerify.session?.usedPercent).toBe(17)
+    expect(recoveredViaVerify.usageMetadata?.stale).toBe(false)
+    const afterMspRecovery = await readMuseProbeAccountRecord(staleMspDir, staleMspKey)
+    expect(afterMspRecovery.consecutiveFailures).toBe(0)
+    expect(afterMspRecovery.lastProbeSucceededAtMs).toBe(NOW)
+  })
+
+  it('enforces cooldown and maxRetries bounds, preserves stale quota on failure, and resets retries on fresh passive read', async () => {
+    const stateDir = makeTempDir('muse-probe-retry-')
+    let clock = NOW
+    const runServeProbe = vi.fn(async () => ({
+      provider: 'muse' as const,
+      session: null,
+      weekly: null,
+      updatedAt: clock,
+      error: 'Muse serve timed out',
+      status: 'error' as const,
+      usageMetadata: {
+        source: 'cli' as const,
+        attemptedSources: ['cli' as const],
+        probeMode: 'active-probe' as const,
+        failureKind: 'server' as const
+      }
+    }))
+    let readOnlyOutput = usageJson({ allowance: null })
+    const makeOpts = () => ({
+      runCommand: makeRunCommand((spec) =>
+        spec.args?.[0] === '--help' ? okCmd(HELP_WITH_USAGE) : okCmd(readOnlyOutput)
+      ),
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: stateDir }),
+      resolveCwd: () => stateDir,
+      probeStateDir: stateDir,
+      probeSettings: {
+        enabled: true,
+        cooldownMinutes: 10,
+        maxRetries: 1,
+        inactivityThresholdMinutes: 60
+      },
+      previousReading: previousValidFor(stateDir),
+      runServeProbe,
+      now: () => clock
+    })
+
+    // First failure runs once and preserves last valid quota as stale.
+    const first = await fetchMuseRateLimits(makeOpts())
+    expect(runServeProbe).toHaveBeenCalledTimes(1)
+    expect(first.session?.usedPercent).toBe(42)
+    expect(first.usageMetadata?.stale).toBe(true)
+
+    // Within cooldown: skipped without running probe again.
+    clock += 5 * 60_000
+    await fetchMuseRateLimits(makeOpts())
+    expect(runServeProbe).toHaveBeenCalledTimes(1)
+
+    // After cooldown expires, maxRetries=1 still pauses automatic retries.
+    clock += 10 * 60_000
+    await fetchMuseRateLimits(makeOpts())
+    expect(runServeProbe).toHaveBeenCalledTimes(1)
+
+    // A fresh passive reading resets consecutiveFailures, allowing a future probe after inactivity.
+    readOnlyOutput = usageJson({ used5h: 20, asOfMs: clock - 60_000 })
+    const passiveOk = await fetchMuseRateLimits(makeOpts())
+    expect(passiveOk.status).toBe('ok')
+    expect(passiveOk.session?.usedPercent).toBe(20)
+    expect(passiveOk.usageMetadata?.stale).toBe(false)
+
+    // After another inactivity period + cooldown, probe is eligible again.
+    clock += 70 * 60_000
+    readOnlyOutput = usageJson({ allowance: null })
+    await fetchMuseRateLimits(makeOpts())
+    expect(runServeProbe).toHaveBeenCalledTimes(2)
+  })
+})

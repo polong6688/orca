@@ -7,12 +7,10 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
@@ -35,44 +33,9 @@ import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
+import { formatResetCreditExpiry, formatTimeAgo } from './provider-usage-panel-format'
 
-export function formatTimeAgo(ts: number, t: Translate = translate): string {
-  const diff = Date.now() - ts
-  if (diff < 60_000) {
-    return t('auto.components.status.bar.tooltip.justNow', 'just now')
-  }
-  const mins = Math.floor(diff / 60_000)
-  if (mins < 60) {
-    return t('auto.components.status.bar.tooltip.minutesAgo', '{{minutes}}m ago', {
-      minutes: mins
-    })
-  }
-  const hours = Math.floor(mins / 60)
-  return t('auto.components.status.bar.tooltip.hoursAgo', '{{hours}}h ago', { hours })
-}
-
-export function formatResetCreditExpiry(
-  expiresAt: number | null | undefined,
-  count: number,
-  t: Translate = translate
-): string | null {
-  if (!expiresAt) {
-    return null
-  }
-  const duration = formatResetDuration(expiresAt - Date.now())
-  if (duration === 'now') {
-    return count > 1
-      ? t('auto.components.status.bar.tooltip.7ec6e030a0', 'Next expires now')
-      : t('auto.components.status.bar.tooltip.d1e442a9e5', 'Expires now')
-  }
-  return count > 1
-    ? t('auto.components.status.bar.tooltip.6cf9eaed10', 'Next expires in {{value0}}', {
-        value0: duration
-      })
-    : t('auto.components.status.bar.tooltip.20ad66aed1', 'Expires in {{value0}}', {
-        value0: duration
-      })
-}
+export { formatResetCreditExpiry, formatTimeAgo }
 
 const AGENT_ICON_PROVIDERS = [
   'gemini',
@@ -284,9 +247,12 @@ export function ProviderPanel({
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
-          <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-            <ProviderIcon provider={p.provider} />
-            {name}
+          <div className="flex items-center justify-between gap-2">
+            <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
+              <ProviderIcon provider={p.provider} />
+              {name}
+            </div>
+            {refreshButton}
           </div>
         )}
         <div className={mutedClass}>
@@ -322,12 +288,27 @@ export function ProviderPanel({
   }
 
   const updatedAt = p.updatedAt
+  const observedAtMs = p.usageMetadata?.observedAtMs
+  const probeMode = p.usageMetadata?.probeMode
+  const isStaleReading = p.usageMetadata?.stale === true
   // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
   const updatedAgo = updatedAt
     ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
         time: recomputeOn([now], () => formatTimeAgo(updatedAt, t))
       })
     : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
+  const probeMetaLabel =
+    probeMode === 'active-probe'
+      ? t('auto.components.status.bar.tooltip.probeRefresh', 'Probe refresh')
+      : probeMode === 'passive' && p.provider === 'muse'
+        ? t('auto.components.status.bar.tooltip.passiveCheck', 'Passive check')
+        : null
+  const observedAgo =
+    typeof observedAtMs === 'number' && Number.isFinite(observedAtMs)
+      ? t('auto.components.status.bar.tooltip.observedAgo', 'Observed {{time}}', {
+          time: recomputeOn([now], () => formatTimeAgo(observedAtMs, t))
+        })
+      : null
   const resetCreditCount =
     showResetCredits && p.provider === 'codex'
       ? (p.rateLimitResetCredits?.availableCount ?? null)
@@ -354,6 +335,11 @@ export function ProviderPanel({
             {updatedAgo}
             {refreshButton}
           </div>
+          {probeMetaLabel || observedAgo ? (
+            <div className={faintClass}>
+              {[probeMetaLabel, observedAgo].filter(Boolean).join(' · ')}
+            </div>
+          ) : null}
           {resetCreditCount !== null && resetCreditCount !== undefined ? (
             <div className={mutedClass}>
               {t(
@@ -420,6 +406,19 @@ export function ProviderPanel({
               : p.error)
           }
           stale={hasUsageData(p)}
+          inverted={inverted}
+        />
+      ) : isStaleReading && hasUsageData(p) ? (
+        <ErrorMessage
+          label={t(
+            'auto.components.status.bar.tooltip.staleQuotaLabel',
+            'Stale quota — showing last valid reading'
+          )}
+          message={t(
+            'auto.components.status.bar.tooltip.staleQuotaDetail',
+            'Refresh or enable the low-cost probe in Settings to recover.'
+          )}
+          stale
           inverted={inverted}
         />
       ) : null}

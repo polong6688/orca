@@ -377,11 +377,14 @@ export function AccountsPane({
     ...renderAccountsUsageSections({
       searchQuery,
       accountOwnerKey,
-      isRemoteAccountScope,
       readsOwnerGrokCursor: readsOwnerLocalAccounts,
       usageCredentialHost,
       usageCredentialHostNamed: Boolean(remoteServerName?.trim()),
       usageHostSettings,
+      settings,
+      updateSettingsOrThrow,
+      ownerUsage,
+      onRemoteMuseRefreshed: reloadRoster,
       miniMaxRateLimits,
       deepSeekRateLimits: isRemoteAccountScope
         ? scopeEnvironmentId && ownerUsage?.environmentId === scopeEnvironmentId
