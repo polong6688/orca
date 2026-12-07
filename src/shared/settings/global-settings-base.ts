@@ -1,3 +1,4 @@
+import type { CustomAcpAgentNameSettings } from '../agent-launch/catalog/custom-acp-agent-name'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
@@ -109,7 +110,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ChatDeleteSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
-  WslDriveLegacyGitSetting & {
+  WslDriveLegacyGitSetting &
+  CustomAcpAgentNameSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder
