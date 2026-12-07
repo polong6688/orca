@@ -12,6 +12,11 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
   const copy: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
     {
       ...startFailureCopy(t),
+      claudeBotAccountUnavailable: () =>
+        t(
+          'session.failure.claudeBotAccountUnavailable',
+          AGENT_SESSION_FAILURE_COPY.claudeBotAccountUnavailable
+        ),
       forkOriginalMissing: (values) =>
         t(
           'session.failure.forkOriginalMissing',

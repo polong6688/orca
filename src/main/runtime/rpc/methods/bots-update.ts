@@ -18,6 +18,8 @@ import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
+import { InvalidArgumentError } from '../core'
+import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-selection'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
@@ -32,6 +34,19 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.projectSecretGrants !== undefined
   ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  }
+  if (u.claudeAccountId !== undefined) {
+    // It decides which subscription the bot's runs bill, so a bot never moves itself.
+    ownerOnly(context, 'Only your owner changes which Claude account you run on, in Orca.')
+    const accounts = context.runtime.requireStore().getSettings().claudeManagedAccounts ?? []
+    const account = u.claudeAccountId
+      ? findClaudeAccount({ claudeManagedAccounts: accounts }, u.claudeAccountId)
+      : null
+    if (u.claudeAccountId && (!account || account.managedAuthRuntime === 'wsl')) {
+      throw new InvalidArgumentError(
+        'No saved Claude account on this computer has that id. Run `orca account list --agent claude`.'
+      )
+    }
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
