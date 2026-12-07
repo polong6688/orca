@@ -40,7 +40,7 @@ export type BackendConnectionListener = (
 ) => void
 
 export const UsageProviderSchema = lazyZodSchema(() =>
-  z.enum(['claudeUsage', 'codexUsage', 'openCodeUsage', 'museUsage'])
+  z.enum(['claudeUsage', 'codexUsage', 'openCodeUsage', 'museUsage', 'qwenUsage'])
 )
 export type UsageProviderKey = z.infer<typeof UsageProviderSchema>
 export const UsageActionSchema = lazyZodSchema(() =>
@@ -97,6 +97,7 @@ export const BACKEND_CAPABILITIES = [
   'usage.catalog',
   'usage.claudeProfileDirs',
   'usage.openCodeAccountDataDirs',
+  'usage.qwenAccountHomes',
   'usage.telemetry'
 ] as const
 
