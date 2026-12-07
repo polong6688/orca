@@ -28,6 +28,7 @@ import { printListingResult } from '../output/listing-result-output'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
@@ -91,13 +92,14 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatTerminalShow)
   },
   'terminal read': async ({ flags, client, cwd, json }) => {
-    const cursorFlag = getOptionalStringFlag(flags, 'cursor')
+    const cursorFlag = getPresentStringFlag(flags, 'cursor')
     const cursor =
-      cursorFlag !== undefined && /^\d+$/.test(cursorFlag)
-        ? Number.parseInt(cursorFlag, 10)
-        : undefined
-    if (cursorFlag !== undefined && cursor === undefined) {
-      throw new RuntimeClientError('invalid_argument', '--cursor must be a non-negative integer')
+      cursorFlag !== undefined && /^\d+$/.test(cursorFlag) ? Number(cursorFlag) : undefined
+    if (cursorFlag !== undefined && !Number.isSafeInteger(cursor)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--cursor must be a non-negative safe integer'
+      )
     }
     const screen = flags.get('screen') === true
     // A screen is one current frame; a cursor would falsely imply pageable history.
