@@ -10,6 +10,10 @@ import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
  *  itself after that attempt (`authentication_failed`, about 2 s). A 401 still retried at a
@@ -26,6 +30,29 @@ export function claudeAuthRetryStatus(message: Record<string, unknown>): 401 | 4
   }
   const attempt = typeof message.attempt === 'number' ? message.attempt : 0
   return message.error_status === 401 && attempt >= CLAUDE_BLIND_AUTH_RETRY_ATTEMPT ? 401 : null
+}
+
+// Claude Code 2.1.332 maps this gateway response to a synthetic, untyped API error.
+function claudeGatewayModelUnavailableDetail(frame: Record<string, unknown>): string | null {
+  if (
+    frame.error !== 'unknown' ||
+    frame.is_api_error_message !== true ||
+    frame.api_error_status !== 400
+  ) {
+    return null
+  }
+  const reply = claudeRecord(frame.message)
+  const content = reply?.content
+  if (
+    reply?.role !== 'assistant' ||
+    reply.model !== '<synthetic>' ||
+    !Array.isArray(content) ||
+    content.length !== 1
+  ) {
+    return null
+  }
+  const part = claudeRecord(content[0])
+  return part?.type === 'text' && part.text === 'API Error: 400 Model not exist.' ? part.text : null
 }
 
 type ClaudeFailureRow = AgentSessionFailureRowWords & { kind: 'status'; tone: 'error' }
@@ -67,12 +94,29 @@ export class ClaudeAssistantFailures {
 
   /** Classify without recording it as shown; a caller that keeps the row must write it. */
   notice(message: Record<string, unknown>) {
-    const unavailable =
-      message.error === 'model_not_found' && (message.parent_tool_use_id ?? null) === null
-    if (
-      message.type !== 'assistant' ||
-      (!unavailable && message.error !== 'authentication_failed')
-    ) {
+    if (message.type !== 'assistant') {
+      return null
+    }
+    if ((message.parent_tool_use_id ?? null) === null) {
+      const detail = claudeGatewayModelUnavailableDetail(message)
+      if (message.error === 'model_not_found' || detail) {
+        const row = this.failureRow(
+          'modelUnavailable',
+          providerDiagnostic(this.model?.() ?? 'this model', 'log')
+        )
+        return detail
+          ? {
+              ...row,
+              providerFrame: {
+                provider: 'claude',
+                kind: 'message:assistant',
+                payload: boundPayload(detail, PROVIDER_FRAME_PAYLOAD_LIMITS)
+              }
+            }
+          : row
+      }
+    }
+    if (message.error !== 'authentication_failed') {
       return null
     }
     const content = claudeRecord(message.message)?.content
@@ -84,12 +128,7 @@ export class ClaudeAssistantFailures {
           })
           .join('\n')
       : ''
-    return unavailable
-      ? this.failureRow(
-          'modelUnavailable',
-          providerDiagnostic(this.model?.() ?? 'this model', 'log')
-        )
-      : this.failureRow('notSignedIn', providerDiagnostic(text, 'person'))
+    return this.failureRow('notSignedIn', providerDiagnostic(text, 'person'))
   }
 
   /** Record a turn's first credential retry; its result ends the turn with this failure. */
