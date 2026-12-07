@@ -11,7 +11,8 @@ import {
 } from './acp-model-menu'
 export type { AcpOptionWrite }
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
-import { acpSessionSlashCommand } from './acp-session-slash-command'
+import { AcpSessionSlashCommands } from './acp-session-slash-command'
+import { isAcpThinkingVariantEffortPick } from './acp-option-write'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
 
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
@@ -43,9 +44,7 @@ export class AcpStructuredOptions {
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
   configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
-  private commands: AgentSessionSlashCommand[] | undefined
-  private reportedCommands: readonly AvailableCommand[] | undefined
-  private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
+  private slashCommands = new AcpSessionSlashCommands()
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
   /** Replacement opened after a backend change: unlisted saved choices keep the new backend's default. */
@@ -104,7 +103,8 @@ export class AcpStructuredOptions {
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
-    this.configOptions = response.configOptions ?? []
+    const rawOptions = response.configOptions ?? []
+    this.configOptions = this.dialect.normalizeConfigOptions?.(rawOptions) ?? rawOptions
     this.models = response.models ?? null
     this.resolvesConfig = origin === 'new'
     this.appliedInput.clear()
@@ -122,8 +122,16 @@ export class AcpStructuredOptions {
   /** `resolvedModel` marks selector proof: the model the agent's own command reported. */
   adoptOwnWrite(key: string, value: string, resolvedModel?: string): void {
     this.appliedInput.set(key, value)
-    if (resolvedModel !== undefined) {
-      this.selectorProof = { ...this.currentValues(), model: resolvedModel }
+    // A confirmed thinking-variant write is a model write, so it proves the model too.
+    const provenModel = isAcpThinkingVariantEffortPick(this.dialect, key, value)
+      ? this.select('model')?.currentValue
+      : undefined
+    if (provenModel) {
+      this.appliedInput.set('model', provenModel)
+    }
+    const proofModel = resolvedModel ?? provenModel
+    if (proofModel !== undefined) {
+      this.selectorProof = { ...this.currentValues(), model: proofModel }
     } else if (key === 'model') {
       this.selectorProof = null
     } else if (this.selectorProof) {
@@ -155,6 +163,7 @@ export class AcpStructuredOptions {
   adoptSatisfiedWrite(key: string, value: string, write: AcpOptionWrite): boolean {
     if (
       key === 'interactionMode' ||
+      isAcpThinkingVariantEffortPick(this.dialect, key, value) ||
       write.method !== 'config' ||
       this.writing > 0 ||
       this.unsettled.size > 0 ||
@@ -196,11 +205,12 @@ export class AcpStructuredOptions {
     this.picked.add(key)
   }
 
+  /** Adopts an agent-pushed menu, retiring selector proof when the agent moved model or effort itself. */
   adoptConfigOptions(configOptions: SessionConfigOption[] | null | undefined): void {
     if (!configOptions) {
       return
     }
-    this.configOptions = configOptions
+    this.configOptions = this.dialect.normalizeConfigOptions?.(configOptions) ?? configOptions
     const settled = this.writing === 0 && this.unsettled.size === 0
     const obs = (k: string, o: SelectOption | null) => {
       if (o && this.dialect.invalidOptionValue?.(k, o.currentValue)) {
@@ -245,22 +255,15 @@ export class AcpStructuredOptions {
   /** Each process proves its own built-ins; session rows alone cannot. */
   adoptInitialize(initialized: InitializeResponse): void {
     this.forkSupport = acpInitializeForkSupport(initialized)
-    this.isBuiltin = this.dialect.builtinCommands?.(initialized) ?? (() => false)
-    if (this.reportedCommands) {
-      this.adoptCommands(this.reportedCommands)
-    }
+    this.slashCommands.adoptInitialize(initialized, this.dialect)
   }
 
   adoptCommands(commands: readonly AvailableCommand[]): void {
-    const withheld = this.dialect.withheldCommands ?? []
-    this.reportedCommands = commands
-    this.commands = commands
-      .filter((command) => !withheld.includes(command.name))
-      .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
+    this.slashCommands.adopt(commands, this.dialect)
   }
 
   readCommands(): AgentSessionSlashCommand[] | undefined {
-    return this.commands
+    return this.slashCommands.read()
   }
 
   offersEffort = (value: string): boolean =>
@@ -351,6 +354,7 @@ export class AcpStructuredOptions {
     return option && isSelect(option) ? option : null
   }
 
+  /** The select row for a category; model also matches the legacy id-only row. */
   private select(category: string): SelectOption | null {
     const option = this.configOptions.find(
       (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
