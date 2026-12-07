@@ -1287,6 +1287,7 @@
             }
           },
           "tooltip": {
+            "7ad719c4bf": "Limited",
             "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
             "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available"
           },

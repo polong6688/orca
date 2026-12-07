@@ -25,8 +25,8 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:useClaudeResetGrant', request),
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshClaudeForTarget', target),
-  fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean): Promise<void> =>
-    ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts', nativeChatPreview, force),
+  fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean): Promise<void> =>
+    ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts', nativeChatPreview),
   fetchInactiveCodexAccounts: (force?: boolean): Promise<void> =>
     ipcRenderer.invoke('rateLimits:fetchInactiveCodexAccounts', force),
   refreshGrok: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshGrok'),
