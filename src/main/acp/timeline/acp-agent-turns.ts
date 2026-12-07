@@ -12,12 +12,23 @@ const STOP_GRACE_MS = 5_000
 export class AcpAgentTurns {
   private open?: string
   private stoppedAt = Number.NEGATIVE_INFINITY
+  private wakeSettlements: string[] = []
 
   constructor(
     private readonly dialect: AcpDialect,
     private readonly tools: AcpToolTimeline,
     private readonly backgroundTasks: AcpBackgroundTaskTimeline
   ) {}
+
+  /** A substantive frame mints the wake turn only when nothing else supplied one. */
+  wakeTurn(
+    substantive: boolean,
+    offered: string | undefined,
+    at: number,
+    update?: SessionUpdate
+  ): string | undefined {
+    return offered ?? this.mint(substantive, at, update)
+  }
 
   /** A new turn for substantive frames arriving while none is open; a backgrounded call's
    *  own report updates its task in place. */
@@ -31,8 +42,24 @@ export class AcpAgentTurns {
     ) {
       return undefined
     }
+    // A dialect with wake-settled tasks reports no per-task completion: in v2 the wake itself is
+    // the only evidence the job finished, so its pinned tasks settle here as visibility lost
+    // rather than any outcome. Drained alongside the turn open so they join the wake turn.
+    if (this.dialect.wakeSettlesBackgroundTasks) {
+      this.wakeSettlements.push(...this.backgroundTasks.runningIds)
+    }
     this.open = `agent:${randomUUID()}`
     return this.open
+  }
+
+  /** Tasks settled by the wake that minted the open turn, as timeline events, once. */
+  takeWakeSettlements(join: { thread: string; turn?: string }): ProviderTimelineEvent[] {
+    // A dropped mint queues the same ids a genuine wake queues again; settle each once.
+    const ids = [...new Set(this.wakeSettlements.splice(0))]
+    return this.backgroundTasks.translate(
+      ids.map((taskId) => ({ taskId, state: 'unverifiable' as const })),
+      join
+    )
   }
 
   /** Releases the agent turn if it is the active one; a Stop holds off new ones briefly. */

@@ -238,6 +238,9 @@ export type AcpDialect = {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Reactive wakes are only ever caused by a finished background job, and the agent reports no
+   *  per-task completion: the tasks pinned `working` settle when a wake mints an agent turn. */
+  wakeSettlesBackgroundTasks?: true
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
@@ -255,8 +258,12 @@ export type AcpDialect = {
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
-    tool: AgentJournalToolCallItem
+    tool: AgentJournalToolCallItem,
+    dialect?: AcpDialect
   ): AcpBackgroundTaskUpdate[]
+  /** A receipt reading as final that the dialect knows still runs (e.g. OpenCode background
+   *  shells): its background id, or false; a handed-off task it belongs to must not settle on it. */
+  toolReceiptRunning?(update: ToolCallUpdate): string | false
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
