@@ -23,7 +23,6 @@ import type { UsageHostSettingsModel } from './usage/use-usage-host-settings'
 export function renderAccountsUsageSections(options: {
   searchQuery: string
   accountOwnerKey: string
-  isRemoteAccountScope: boolean
   readsOwnerGrokCursor: boolean
   usageCredentialHost: UsageCredentialHost
   /** Whether the remote label is the environment's real name, not the prose fallback. */
@@ -31,39 +30,37 @@ export function renderAccountsUsageSections(options: {
   usageHostSettings: UsageHostSettingsModel
   settings: GlobalSettings
   updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<void> | void
-  scopeEnvironmentId: string | null
-  miniMaxRateLimits: RateLimitState['minimax']
   ownerUsage: { environmentId: string; rateLimits?: RateLimitState | null } | null
-  museRateLimits: RateLimitState['muse']
   onRemoteMuseRefreshed?: () => void
+  miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
   recordFeatureInteraction: (feature: FeatureInteractionId) => void
 }): (React.JSX.Element | null)[] {
   const {
     searchQuery,
     accountOwnerKey,
-    isRemoteAccountScope,
     readsOwnerGrokCursor,
     usageCredentialHost,
     usageCredentialHostNamed,
     usageHostSettings,
     settings,
     updateSettingsOrThrow,
-    scopeEnvironmentId,
-    miniMaxRateLimits,
     ownerUsage,
-    museRateLimits,
     onRemoteMuseRefreshed,
+    miniMaxRateLimits,
     deepSeekRateLimits,
     recordFeatureInteraction
   } = options
-  const ownerUsageRateLimits =
-    scopeEnvironmentId && ownerUsage?.environmentId === scopeEnvironmentId
-      ? (ownerUsage.rateLimits ?? null)
+  const scopeEnvironmentId =
+    usageCredentialHost.owner.kind === 'environment'
+      ? usageCredentialHost.owner.environmentId
       : null
+  const isRemoteAccountScope = scopeEnvironmentId !== null
   const scopedMuseRateLimits = isRemoteAccountScope
-    ? (ownerUsageRateLimits?.muse ?? null)
-    : museRateLimits
+    ? scopeEnvironmentId && ownerUsage?.environmentId === scopeEnvironmentId
+      ? (ownerUsage.rateLimits?.muse ?? null)
+      : null
+    : undefined
 
   return [
     matchesSettingsSearch(searchQuery, getAccountsMiniMaxSearchEntries()) ? (
