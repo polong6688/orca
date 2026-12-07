@@ -2,7 +2,7 @@ import { createRuntimeEnvironmentStatusOwnerRegistry } from '../status/runtime-e
 import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from './runtime-environment-capability-evidence'
 import type { RuntimeEnvironmentCall } from '../requests/runtime-environment-call'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { resolveVerifiedSharedRuntimeSocket } from './runtime-environment-verified-runtime'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type {
   RuntimeOrchestrationEnvelope,
@@ -122,14 +122,16 @@ export function sendRemoteRuntimeSharedControlRequest<TResult>(
   prepareRequest?: RuntimeRequestPreparation,
   prepareGuard?: RuntimeRequestGuard,
   responseTimeoutMs?: number,
-  idlePassive?: boolean
+  idlePassive?: boolean,
+  onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   const connection = getSharedControlConnection(environmentId, pairedConnection)
   return connection.request(method, params, timeoutMs, envelope, signal, {
     prepareRequest,
     prepareGuard,
     responseTimeoutMs,
-    idlePassive
+    idlePassive,
+    onDispatched
   })
 }
 
@@ -141,19 +143,8 @@ export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
   expectedRuntimeId: string
 ): Promise<RuntimeRpcResponse<TResult> | null> {
   const shared = getSharedControlConnection(environmentId, pairedConnection)
-  let statusSocket: number | undefined
-  const status = await shared.request<RuntimeStatus>(
-    'status.get',
-    undefined,
-    call.timeoutMs,
-    undefined,
-    call.signal,
-    {
-      beforeSend: () => void (statusSocket = shared.socketGeneration.peek()),
-      idlePassive: call.idlePassive
-    }
-  )
-  if (!status.ok || status.result.runtimeId !== expectedRuntimeId) {
+  const statusSocket = await resolveVerifiedSharedRuntimeSocket(shared, call, expectedRuntimeId)
+  if (statusSocket === null) {
     return null
   }
   let socketChanged = false
@@ -172,6 +163,7 @@ export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
       call.signal,
       {
         beforeSend,
+        onDispatched: call.onDispatched,
         prepareRequest: call.prepareRequest,
         prepareGuard: call.prepareGuard,
         idlePassive: call.idlePassive

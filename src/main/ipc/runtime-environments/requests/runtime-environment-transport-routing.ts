@@ -41,6 +41,7 @@ const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 type CallOptions = {
   prepareGuard?: Rpc.RuntimeRequestGuard
   prepareRequest?: Rpc.RuntimeRequestPreparation
+  onDispatched?: () => void
   signal?: AbortSignal
   expectedEnvironmentRuntimeId?: string
   preparation?: ManagedRuntimeCallPreparation
@@ -175,6 +176,7 @@ export async function callPairedRuntimeEnvironment(
             signal: options?.signal,
             prepareGuard: options?.prepareGuard,
             prepareRequest: options?.prepareRequest,
+            onDispatched: options?.onDispatched,
             idlePassive: options?.background
           }
           if (envelope && !sharedControlEnvelope) {
