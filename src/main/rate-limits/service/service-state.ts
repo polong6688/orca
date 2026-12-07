@@ -21,6 +21,7 @@ import {
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
+  type MuseQuotaProbeSettingsResolver,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -101,6 +102,7 @@ export abstract class RateLimitServiceState {
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
   protected zcodeOnlyFetchQueued = false
+  protected museOnlyFetchQueued: false | { allowProbe: boolean } = false
   protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
   protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
@@ -167,6 +169,7 @@ export abstract class RateLimitServiceState {
     | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
+  protected museQuotaProbeSettingsResolver: MuseQuotaProbeSettingsResolver | null = null
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }

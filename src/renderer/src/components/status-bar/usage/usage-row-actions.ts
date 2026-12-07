@@ -23,6 +23,7 @@ const REFRESHABLE_PROVIDERS: ReadonlySet<ProviderId> = new Set([
   'cursor',
   'opencode-go',
   'zcode',
+  'muse',
   'deepseek',
   'grok'
 ])
@@ -82,9 +83,20 @@ export function needsUsageRefresh(p: ProviderRateLimits, now: number): boolean {
     isCodexUsageSignInRequired(p) ||
     isCodexUsageWaitingForCodex(p) ||
     p.status === 'idle' ||
-    p.status === 'unavailable'
+    (p.status === 'unavailable' &&
+      !(p.provider === 'muse' && p.usageMetadata?.failureKind === 'usage-unavailable'))
   ) {
     return false
+  }
+  if (p.provider === 'muse' && p.usageMetadata?.stale === true) {
+    return true
+  }
+  if (
+    p.provider === 'muse' &&
+    p.status === 'unavailable' &&
+    p.usageMetadata?.failureKind === 'usage-unavailable'
+  ) {
+    return true
   }
   const hasStaleWindow = getUsageWindowSections(p).some(({ window }) => {
     if (!window) {

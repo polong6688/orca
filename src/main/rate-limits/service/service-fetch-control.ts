@@ -21,6 +21,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       !this.copilotOnlyFetchQueued &&
       !this.openCodeGoOnlyFetchQueued &&
       !this.zcodeOnlyFetchQueued &&
+      !this.museOnlyFetchQueued &&
       !this.deepseekOnlyFetchQueued
     ) {
       return Promise.resolve()
@@ -42,6 +43,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       this.copilotOnlyFetchQueued ||
       this.openCodeGoOnlyFetchQueued ||
       this.zcodeOnlyFetchQueued ||
+      this.museOnlyFetchQueued ||
       this.deepseekOnlyFetchQueued
     ) {
       return
@@ -128,6 +130,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.copilotOnlyFetchQueued = false
     this.openCodeGoOnlyFetchQueued = false
     this.zcodeOnlyFetchQueued = false
+    this.museOnlyFetchQueued = false
     this.deepseekOnlyFetchQueued = false
   }
 

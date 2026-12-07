@@ -118,6 +118,14 @@ export type UsageRateLimitMetadata = {
   account?: { id: string | null; email: string | null }
   /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
   unsupportedUsage?: boolean
+  /** Actual observation timestamp reported by the provider (e.g. Muse `asOfMs`), distinct from fetch time `updatedAt`. */
+  observedAtMs?: number
+  /** Distinguishes zero-cost passive checks from opt-in or explicit quota-consuming probes. */
+  probeMode?: 'passive' | 'active-probe'
+  /** True when this reading preserves a prior valid snapshot after a stale or failed recovery check. */
+  stale?: boolean
+  /** Non-secret account digest used for cross-session probe deduplication when available. */
+  accountKey?: string
 }
 
 export type ProviderRateLimits = {

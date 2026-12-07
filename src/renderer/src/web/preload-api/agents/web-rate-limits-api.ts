@@ -25,14 +25,16 @@ const RESUBSCRIBE_DELAY_MS = 5_000
 export function fetchAccountsSnapshot(
   refreshUsage: boolean,
   refreshProvider?: ExplicitUsageRefreshProvider,
-  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+  allowMuseQuotaProbe?: boolean
 ): Promise<ProviderAccountsSnapshot> {
   return callRuntimeResult<ProviderAccountsSnapshot>(
     'accounts.list',
     {
       refreshUsage,
       ...(refreshProvider ? { refreshProvider } : {}),
-      ...(displayedAccounts?.length ? { displayedAccounts } : {})
+      ...(displayedAccounts?.length ? { displayedAccounts } : {}),
+      ...(allowMuseQuotaProbe ? { allowMuseQuotaProbe: true } : {})
     },
     ACCOUNTS_REFRESH_TIMEOUT_MS
   )
@@ -152,10 +154,16 @@ function stopStream(): void {
 async function readRateLimits(
   refreshUsage: boolean,
   refreshProvider?: ExplicitUsageRefreshProvider,
-  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+  allowMuseQuotaProbe?: boolean
 ): Promise<RateLimitState> {
   try {
-    const snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
+    const snapshot = await fetchAccountsSnapshot(
+      refreshUsage,
+      refreshProvider,
+      displayedAccounts,
+      allowMuseQuotaProbe
+    )
     if (snapshot.rateLimits) {
       publishRateLimits(snapshot.rateLimits)
       return snapshot.rateLimits
@@ -210,6 +218,8 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshCopilot: () => readRateLimits(true, 'copilot'),
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
+    refreshMuse: (options?: { allowProbe?: boolean }) =>
+      readRateLimits(true, 'muse', undefined, options?.allowProbe === true),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
     refreshAntigravity: () => readRateLimits(true),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).

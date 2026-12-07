@@ -42,7 +42,8 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const EXPANDED_REMOTE_PROVIDERS = new Set<ExplicitUsageRefreshProvider>([
   'claude',
   'codex',
-  'antigravity'
+  'antigravity',
+  'muse'
 ])
 
 async function requestRemoteAccountsRefresh(
