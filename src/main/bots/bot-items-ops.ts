@@ -51,7 +51,8 @@ export const BOT_ITEMS_OPS = [
   'prWatchUpdate',
   'prWatchMarkTerminal',
   'prWatchSync',
-  'prWatchForgetBot'
+  'prWatchForgetBot',
+  'prWatchedItemUids'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]
