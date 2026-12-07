@@ -1,7 +1,7 @@
 import type { TabDropZone } from './tab-drag-data'
 
-/** Matches TabGroupPanel tab row height (`h-[32px]`). */
-export const TAB_GROUP_TAB_STRIP_HEIGHT_PX = 32
+/** Matches the pane tab strip height (`--split-tab-strip-height`, `--app-header-height`). */
+export const TAB_GROUP_TAB_STRIP_HEIGHT_PX = 36
 
 type PaneRect = { left: number; top: number; width: number; height: number }
 
@@ -43,6 +43,21 @@ export function resolvePaneColumnEdgeZone(
     tabStripHeightPx?: number
   }
 ): Exclude<TabDropZone, 'center'> | null {
+  const tabStripHeight = options?.tabStripHeightPx ?? TAB_GROUP_TAB_STRIP_HEIGHT_PX
+  const bodyRect =
+    options?.bodyRect ??
+    ({
+      left: panelRect.left,
+      top: panelRect.top + tabStripHeight,
+      width: panelRect.width,
+      height: Math.max(0, panelRect.height - tabStripHeight)
+    } satisfies PaneRect)
+
+  // Reserve the strip for reordering; no split starts inside it, whatever the horizontal edge.
+  if (bodyRect.height <= 0 || point.y < bodyRect.top) {
+    return null
+  }
+
   const localX = point.x - panelRect.left
   const horizontalEdge = panelRect.width * 0.2
 
@@ -51,26 +66,6 @@ export function resolvePaneColumnEdgeZone(
   }
   if (localX > panelRect.width - horizontalEdge) {
     return 'right'
-  }
-
-  const tabStripHeight = options?.tabStripHeightPx ?? TAB_GROUP_TAB_STRIP_HEIGHT_PX
-  const tabStripBottom = panelRect.top + tabStripHeight
-  // Reserve the strip for reordering; vertical split targets belong to the pane body.
-  if (point.y < tabStripBottom) {
-    return null
-  }
-
-  const bodyRect =
-    options?.bodyRect ??
-    ({
-      left: panelRect.left,
-      top: tabStripBottom,
-      width: panelRect.width,
-      height: Math.max(0, panelRect.height - tabStripHeight)
-    } satisfies PaneRect)
-
-  if (bodyRect.height <= 0) {
-    return null
   }
 
   const bodyLocalY = point.y - bodyRect.top
