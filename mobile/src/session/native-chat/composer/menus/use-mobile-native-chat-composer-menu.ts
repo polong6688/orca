@@ -197,7 +197,8 @@ export function useMobileNativeChatComposerMenu(input: {
   }, [onSlashMenuDemand, slashOpen])
 
   const pick = (row: ComposerMenuRow): void => {
-    if (autocomplete.mode === 'none') {
+    // A row that can't be picked yet only says why; tapping it changes nothing.
+    if (autocomplete.mode === 'none' || (row.kind === 'skill' && row.unavailableReason)) {
       return
     }
     if (row.kind === 'command' && input.refuseCommand?.(row.token)) {
@@ -298,6 +299,7 @@ export function useMobileNativeChatComposerMenu(input: {
     skillToken,
     skillCount: skillTokens.size,
     rows,
+    submitRow: rows.find((row) => !(row.kind === 'skill' && row.unavailableReason)),
     pick,
     openSlashMenu,
     openFileMenu,
