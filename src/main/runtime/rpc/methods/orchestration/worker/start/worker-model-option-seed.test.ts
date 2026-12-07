@@ -32,7 +32,11 @@ type Scenario = {
   settings: Partial<
     Pick<
       GlobalSettings,
-      'nativeChatSessionOptions' | 'nativeChatPermissionMode' | 'agentLaunchChoices'
+      | 'nativeChatSessionOptions'
+      | 'nativeChatPermissionMode'
+      | 'agentLaunchChoices'
+      | 'agentPermissionDefault'
+      | 'agentPermissionOverrides'
     >
   >
   coordinatorPermission?: 'ask' | 'auto' | 'full-access'
@@ -252,6 +256,18 @@ it.each<Scenario>([
     coordinatorPermission: 'auto',
     settings: {},
     expected: { permissionMode: 'auto' }
+  },
+  {
+    // Settings > Agents names this agent's permission, so the coordinator's Full access must not widen it (#59514).
+    name: 'Codex set to its own settings ignores a Claude coordinator in Full access',
+    agent: 'codex',
+    coordinatorAgent: 'claude',
+    coordinatorPermission: 'full-access',
+    settings: {
+      agentPermissionDefault: 'full-access',
+      agentPermissionOverrides: { codex: 'own' }
+    },
+    expected: { permissionMode: 'own' }
   }
 ])('$name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()

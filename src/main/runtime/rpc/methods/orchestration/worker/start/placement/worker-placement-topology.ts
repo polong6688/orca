@@ -16,6 +16,7 @@ import {
   agentChatPermissionModes,
   savedChatPermissionMode
 } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { resolveAgentPermission } from '../../../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
@@ -145,11 +146,15 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     : requested
   const support = agentChatPermissionModes(args.agent)
   const { parentPermission } = args
-  // Another agent's own settings say nothing about this one's: it takes the new-chat default.
+  const crossAgent = parentPermission !== undefined && parentPermission.agent !== args.agent
+  // A cross-agent worker keeps its own explicit permission; only an agent with no setting of its own takes the coordinator's mode.
+  const keepsOwnSetting =
+    crossAgent &&
+    resolveAgentPermission(args.agent, args.runtime.requireStore().getSettings()).source === 'agent'
   const inheritedMode =
-    parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
+    !parentPermission || (crossAgent && (parentPermission.mode === 'own' || keepsOwnSetting))
       ? undefined
-      : parentPermission?.mode
+      : parentPermission.mode
   // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).
   const options =
     support && inheritedMode !== undefined
