@@ -40,6 +40,7 @@ import {
 } from './agent-session-record-options'
 import {
   setAgentSessionRecordConversationName,
+  setAgentSessionRecordProviderConversationTitle,
   setAgentSessionRecordUserName,
   type AgentSessionUserNameExpectation,
   type AgentSessionUserNameWrite
@@ -54,6 +55,7 @@ type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>
 
 export type AgentSessionRecordCommand =
   | { kind: 'name'; name: string | null; now: number }
+  | { kind: 'provider-title'; title: string | null; now: number }
   | {
       kind: 'user-name'
       name: string
@@ -128,6 +130,9 @@ export function applyAgentSessionRecordCommand(
   switch (command.kind) {
     case 'name':
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
+      break
+    case 'provider-title':
+      next = setAgentSessionRecordProviderConversationTitle(record, command.title, command.now)
       break
     case 'user-name': {
       const result = setAgentSessionRecordUserName(
