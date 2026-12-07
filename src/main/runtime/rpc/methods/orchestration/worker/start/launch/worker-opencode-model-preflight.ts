@@ -53,7 +53,11 @@ export async function resolveLocalWorkerStartLaunch(args: {
         error instanceof OrchestrationError &&
         error.code === 'capability_unsupported'
       ) {
-        probeDropWarning = formatDroppedRetryLaunchWarning(launchParams, error.message)
+        probeDropWarning = formatDroppedRetryLaunchWarning(
+          launchParams,
+          error.message,
+          launchParams.inheritedLaunchPreferences
+        )
       } else {
         throw error
       }
