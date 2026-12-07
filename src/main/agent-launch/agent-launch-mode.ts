@@ -21,8 +21,10 @@ import type { StructuredAgentCreateSupportReason } from '../../shared/agent-sess
 import type { WorkspaceLaunchKind } from '../../shared/agent-launch/contracts/workspace-launch-kind'
 import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
-import { isChatOnlyTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-selection'
-import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
+import {
+  AgentLaunchSurfaceUnavailableError,
+  refuseChatOnlyTerminal
+} from './agent-launch-surface-refusal'
 import {
   CHATS_WITHOUT_ORCA_IDENTITY,
   DOWNGRADE_DETAIL,
@@ -85,19 +87,11 @@ const HOST_SUPPORT_REASON: Record<StructuredAgentCreateSupportReason, AgentLaunc
   }
 
 /** Apply shared feasibility policy to facts available before resolving the workspace. */
-/** A chat-only agent's program speaks a chat protocol, so it never opens as a terminal. */
-type LaunchModeArgs = Parameters<typeof decideLaunchMode>[0]
 export function decideAgentLaunchMode(args: LaunchModeArgs): AgentLaunchModeReceipt {
-  const receipt = decideLaunchMode(args)
-  if (receipt.mode === 'terminal' && isChatOnlyTuiAgent(args.placement.agent)) {
-    throw new AgentLaunchSurfaceUnavailableError(
-      `${formatAgentTypeLabel(args.placement.agent)} only opens as a chat, and can't open as one here.`,
-      'chat_only'
-    )
-  }
-  return receipt
+  return refuseChatOnlyTerminal(args.placement.agent, () => decideLaunchMode(args))
 }
 
+type LaunchModeArgs = Parameters<typeof decideLaunchMode>[0]
 function decideLaunchMode(args: {
   placement: AgentLaunchModePlacement
   settings: AgentLaunchModeSettings | null | undefined
