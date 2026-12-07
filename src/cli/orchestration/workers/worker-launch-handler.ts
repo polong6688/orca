@@ -34,7 +34,8 @@ import {
   cancelCreatedBotItemAfterStartFailure,
   createBotItemForWorkerStart,
   isUncertainWorkerStartError,
-  parseCreateItemWorkerStartFlags
+  parseCreateItemWorkerStartFlags,
+  refreshRetainedBotItemStatus
 } from './worker-start-create-item'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
@@ -135,8 +136,10 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
             }
           } catch (reconciledError: unknown) {
             if (createdItem) {
+              const status = await refreshRetainedBotItemStatus(client, createdItem)
               throw augmentWorkerStartErrorWithCreatedItem(reconciledError, createdItem, {
-                retained: true
+                retained: true,
+                status
               })
             }
             throw reconciledError
@@ -145,7 +148,11 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         const explained = await explainOlderRuntimeRunRequired(client, error)
         if (createdItem) {
           if (isUncertainWorkerStartError(explained)) {
-            throw augmentWorkerStartErrorWithCreatedItem(explained, createdItem, { retained: true })
+            const status = await refreshRetainedBotItemStatus(client, createdItem)
+            throw augmentWorkerStartErrorWithCreatedItem(explained, createdItem, {
+              retained: true,
+              status
+            })
           }
           const cleanup = await cancelCreatedBotItemAfterStartFailure(client, createdItem)
           throw augmentWorkerStartErrorWithCreatedItem(explained, createdItem, cleanup)
@@ -162,9 +169,11 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         ? buildCreatedBotItemReceipt(createdItem, {
             outcome: await cancelCreatedBotItemAfterStartFailure(client, createdItem)
           })
-        : buildCreatedBotItemReceipt(createdItem, {
-            linkedToStartedWorker: isLiveWorkerStart(result.result)
-          })
+        : isLiveWorkerStart(result.result)
+          ? buildCreatedBotItemReceipt(createdItem, { linkedToStartedWorker: true })
+          : buildCreatedBotItemReceipt(createdItem, {
+              status: await refreshRetainedBotItemStatus(client, createdItem)
+            })
       : undefined
     if (result.result.state !== 'ready') {
       process.exitCode = 1
