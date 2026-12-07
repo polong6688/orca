@@ -33,6 +33,7 @@ import {
   buildCreatedBotItemReceipt,
   cancelCreatedBotItemAfterStartFailure,
   createBotItemForWorkerStart,
+  isUncertainWorkerStartError,
   parseCreateItemWorkerStartFlags
 } from './worker-start-create-item'
 
@@ -66,9 +67,18 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const deps = getOptionalStringFlag(flags, 'deps')
     const parent = getOptionalStringFlag(flags, 'parent')
     const on = getOptionalStringFlag(flags, 'on')
+    const worktree = getOptionalStringFlag(flags, 'worktree')
+    const name = getOptionalStringFlag(flags, 'name')
+    const repo = getOptionalStringFlag(flags, 'repo')
+    const baseBranch = getOptionalStringFlag(flags, 'base-branch')
+    const displayName = getOptionalStringFlag(flags, 'display-name')
+    const comment = getOptionalStringFlag(flags, 'comment')
     const setup = getOptionalStringFlag(flags, 'setup')
+    const agent = getOptionalStringFlag(flags, 'agent')
     const retryOf = getOptionalStringFlag(flags, 'retry-of')
     const timeoutMs = getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms')
+    const run = getOptionalStringFlag(flags, 'run')
+    const existingItem = getOptionalStringFlag(flags, 'item')
     const forQuestion = getOptionalStringFlag(flags, 'for')
     const createItemInput = await parseCreateItemWorkerStartFlags(flags, cwd, {
       task,
@@ -81,7 +91,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const createdItem = createItemInput
       ? await createBotItemForWorkerStart(client, createItemInput)
       : undefined
-    const item = createdItem ? String(createdItem.number) : getOptionalStringFlag(flags, 'item')
+    const item = createdItem ? String(createdItem.number) : existingItem
     const params = {
       task,
       ...(spec ? { spec } : {}),
@@ -92,20 +102,20 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       ...(item ? { origin: `bot-item:${item}` } : {}),
       ...(forQuestion ? { forQuestion } : {}),
       on,
-      worktree: getOptionalStringFlag(flags, 'worktree'),
-      name: getOptionalStringFlag(flags, 'name'),
-      repo: getOptionalStringFlag(flags, 'repo'),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
-      displayName: getOptionalStringFlag(flags, 'display-name'),
-      comment: getOptionalStringFlag(flags, 'comment'),
+      worktree,
+      name,
+      repo,
+      baseBranch,
+      displayName,
+      comment,
       setup,
-      agent: getOptionalStringFlag(flags, 'agent'),
+      agent,
       model,
       effort,
       terminal,
       retryOf,
       timeoutMs,
-      run: getOptionalStringFlag(flags, 'run'),
+      run,
       from,
       devMode: isDevCliInvocation()
     }
@@ -118,13 +128,25 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {
-          const recovered = await reconcileWorkerStartTimeout(client, error)
-          if (recovered) {
-            return recovered
+          try {
+            const recovered = await reconcileWorkerStartTimeout(client, error)
+            if (recovered) {
+              return recovered
+            }
+          } catch (reconciledError: unknown) {
+            if (createdItem) {
+              throw augmentWorkerStartErrorWithCreatedItem(reconciledError, createdItem, {
+                retained: true
+              })
+            }
+            throw reconciledError
           }
         }
         const explained = await explainOlderRuntimeRunRequired(client, error)
         if (createdItem) {
+          if (isUncertainWorkerStartError(explained)) {
+            throw augmentWorkerStartErrorWithCreatedItem(explained, createdItem, { retained: true })
+          }
           const cleanup = await cancelCreatedBotItemAfterStartFailure(client, createdItem)
           throw augmentWorkerStartErrorWithCreatedItem(explained, createdItem, cleanup)
         }
@@ -138,7 +160,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const createdItemReceipt = createdItem
       ? result.result.state === 'failed'
         ? buildCreatedBotItemReceipt(createdItem, {
-            cleanup: await cancelCreatedBotItemAfterStartFailure(client, createdItem)
+            outcome: await cancelCreatedBotItemAfterStartFailure(client, createdItem)
           })
         : buildCreatedBotItemReceipt(createdItem, {
             linkedToStartedWorker: isLiveWorkerStart(result.result)
