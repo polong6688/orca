@@ -3,6 +3,7 @@ import { WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY } from '../../shared/r
 import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { readWorkspaceProcessesRefusal } from '../../shared/worktree/removal/workspace-processes-refusal'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -13,6 +14,8 @@ export type WorktreeRemovalRequest = {
   deleteBranch?: boolean
   runHooks: boolean
   allowFailedArchiveHook: boolean
+  checkWorkspaceProcesses: boolean
+  stopWorkspaceProcesses?: 'all'
 }
 
 /** Callers act on the exit status, so ask the host for Git's outcome rather than acceptance. */
@@ -61,6 +64,13 @@ export async function requestWorktreeRemoval(
       throw new RuntimeClientError(
         'worktree_removal_in_progress',
         `Stopped waiting, but Orca may still be deleting the checkout. Check \`orca worktree show --worktree ${request.worktree}\` before retrying.`
+      )
+    }
+    if (error instanceof RuntimeClientError && readWorkspaceProcessesRefusal(error.data)) {
+      throw new RuntimeClientError(
+        error.code,
+        `${error.message} Pass --stop-processes to stop them first, or --ignore-processes to delete anyway.`,
+        error.data
       )
     }
     throw error
