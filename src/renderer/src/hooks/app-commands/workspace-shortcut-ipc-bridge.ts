@@ -12,7 +12,6 @@ import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
-import { isMac } from '../../app-shell/chrome/app-window-chrome'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
@@ -116,11 +115,8 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   unsubs.push(
     window.api.ui.onWorktreeHistoryNavigate((direction) => {
       const store = useAppStore.getState()
-      // Why: on macOS, mirror the title-bar arrows, in-renderer shortcut, and swipe availability; preserve non-macOS shortcut gating.
-      if (
-        (isMac ? selectWorktreeCreationSurfaceShown(store) : store.activeView !== 'terminal') ||
-        !canNavigateWorktreeHistory(store)
-      ) {
+      // Why: mirror the title-bar arrows, swipe, and the in-renderer Cmd+Alt+Left/Right gate on every platform.
+      if (selectWorktreeCreationSurfaceShown(store) || !canNavigateWorktreeHistory(store)) {
         return
       }
       if (direction === 'back') {
