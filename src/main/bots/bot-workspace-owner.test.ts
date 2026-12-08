@@ -421,21 +421,22 @@ describe('durable workspace botOwner (step 1)', () => {
     })
     expect(metas[workerId]?.botOwner).toEqual(stamp)
 
+    const noParentPorts = {
+      resolveWorktree: async () => workerRow,
+      resolveParent: async () => {
+        throw new Error('unused')
+      },
+      validateParent: () => {},
+      invalidateResolved: () => {},
+      invalidateScan: () => {},
+      notifyChanged: () => {},
+      showWorktree: async () => workerRow
+    }
     await updateRuntimeManagedWorktreeMetadata({
       selector: `id:${workerId}`,
       updates: { lineage: { noParent: true } },
       store,
-      ports: {
-        resolveWorktree: async () => workerRow,
-        resolveParent: async () => {
-          throw new Error('unused')
-        },
-        validateParent: () => {},
-        invalidateResolved: () => {},
-        invalidateScan: () => {},
-        notifyChanged: () => {},
-        showWorktree: async () => workerRow
-      }
+      ports: noParentPorts
     })
     expect(metas[workerId]?.botOwner).toEqual(stamp)
     expect(botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })).toEqual(
@@ -445,6 +446,17 @@ describe('durable workspace botOwner (step 1)', () => {
       }
     )
     expect(readHostBotWorkspacePlace(store, workerId)).toBe('below-home')
+
+    await updateRuntimeManagedWorktreeMetadata({
+      selector: `id:${workerId}`,
+      updates: { clearBotOwner: true },
+      store,
+      ports: noParentPorts
+    })
+    expect(metas[workerId]?.botOwner).toBeUndefined()
+    expect(
+      botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })
+    ).toBeNull()
   })
 
   it('worktree ps and teammate view see the bot on a broken chain, preserve stamp whole, and prevent re-parent widening', async () => {

@@ -257,7 +257,8 @@ export class FolderWorkspacePersistenceOperations {
       workspace.diffComments = applyDiffCommentWrite(workspace.diffComments, updates)
     }
     for (const key of ['externalConversations', 'botOwner'] as const) {
-      if (updates[key] !== undefined) {
+      // An explicit undefined releases the bot owner stamp; omitting the field keeps it.
+      if (updates[key] !== undefined || (key === 'botOwner' && key in updates)) {
         Object.assign(workspace, { [key]: updates[key] })
       }
     }
