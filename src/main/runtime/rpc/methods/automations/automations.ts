@@ -157,7 +157,8 @@ export const AUTOMATION_METHODS = [
       const automation = await context.runtime.updateAutomation(params.id, params.updates, {
         expectedOwner,
         destination: params.destination,
-        expectedWorkspaceMode: params.expectedWorkspaceMode
+        expectedWorkspaceMode: params.expectedWorkspaceMode,
+        unchangedSince: current
       })
       recordAutomationSavedCard(caller, 'updated', automation)
       return { automation: automationForClient(automation, context) }

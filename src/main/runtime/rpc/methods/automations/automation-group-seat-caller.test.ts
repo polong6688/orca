@@ -1,10 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AutomationEventTrigger } from '../../../../../shared/automation-event-triggers'
 import type {
   Automation,
-  AutomationBotTarget
+  AutomationBotTarget,
+  AutomationUpdateInput
 } from '../../../../../shared/automations/automation-definition'
+import type {
+  AutomationOwnerPrecondition,
+  AutomationUpdatePreconditions
+} from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import type { Bot } from '../../../../../shared/bot-types'
 import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import type { AutomationWebhooks } from '../../../../webhooks/webhook-host-service'
+import type { RuntimeStore } from '../../../construction/runtime-store-contract'
+import { RuntimeAutomationController } from '../../../integrations/automations/runtime-automation-controller'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
@@ -18,16 +27,18 @@ const BOT_B_SIDE_THREAD = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const SEAT_A = 'bot-group-member-seat-a'
 const SEAT_B = 'bot-group-member-seat-b'
 
-const BOT_A: Pick<Bot, 'id' | 'name' | 'folderWorkspaceId' | 'chatSessionId'> = {
+const BOT_A: Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId' | 'chatSessionId'> = {
   id: 'bot-a',
   name: 'alpha',
+  agent: 'claude',
   folderWorkspaceId: 'folder-a',
   chatSessionId: BOT_A_HOME
 }
 
-const BOT_B: Pick<Bot, 'id' | 'name' | 'folderWorkspaceId' | 'chatSessionId'> = {
+const BOT_B: Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId' | 'chatSessionId'> = {
   id: 'bot-b',
   name: 'beta',
+  agent: 'claude',
   folderWorkspaceId: 'folder-b',
   chatSessionId: BOT_B_HOME
 }
@@ -109,7 +120,11 @@ describe('group room seat automation caller authorization', () => {
       return created
     })
     const updateAutomation = vi.fn(
-      async (id: string, updates: { prompt?: string; bot?: AutomationBotTarget }) => {
+      async (
+        id: string,
+        updates: { prompt?: string; bot?: AutomationBotTarget },
+        _options?: AutomationUpdatePreconditions
+      ) => {
         const current = saved.get(id)
         if (!current) {
           throw new Error('Automation not found.')
@@ -185,8 +200,14 @@ describe('group room seat automation caller authorization', () => {
     const update = (
       params: {
         id: string
-        updates: { prompt?: string; rrule?: string; bot?: AutomationBotTarget }
+        updates: {
+          prompt?: string
+          rrule?: string
+          bot?: AutomationBotTarget
+          on?: AutomationEventTrigger[]
+        }
         callerSessionId?: string
+        expectedOwner?: AutomationOwnerPrecondition
       },
       options?: RpcDispatchStreamingOptions
     ) =>
@@ -419,5 +440,224 @@ describe('group room seat automation caller authorization', () => {
       ok: false,
       error: { message: 'Automation not found.' }
     })
+  })
+
+  it('passes the authorized snapshot as unchangedSince alongside expectedOwner', async () => {
+    const initial = savedAutomation('home-1', HOME_B_TARGET)
+    const expectedOwner: AutomationOwnerPrecondition = { selector: { kind: 'self' } }
+    const { update, updateAutomation } = setup([initial])
+
+    const response = await update(
+      {
+        id: 'home-1',
+        updates: { prompt: 'Updated prompt' },
+        expectedOwner
+      },
+      { caller: { kind: 'desktop' } }
+    )
+
+    expect(response).toMatchObject({
+      ok: true,
+      result: { automation: { prompt: 'Updated prompt' } }
+    })
+    expect(updateAutomation).toHaveBeenCalledTimes(1)
+    expect(updateAutomation).toHaveBeenCalledWith(
+      'home-1',
+      { prompt: 'Updated prompt' },
+      {
+        expectedOwner,
+        destination: undefined,
+        expectedWorkspaceMode: undefined,
+        unchangedSince: initial
+      }
+    )
+    expect(updateAutomation.mock.calls[0]?.[2]?.unchangedSince).toBe(initial)
+  })
+
+  it('rejects a stale plugin edit and abandons webhook minting when retargeted to seat B mid-flight', async () => {
+    const db = new OrchestrationDb(':memory:')
+    openDbs.push(db)
+    const saved = new Map<string, Automation>([
+      ['home-1', savedAutomation('home-1', HOME_B_TARGET)],
+      ['home-2', savedAutomation('home-2', HOME_B_TARGET)]
+    ])
+    const storeFields = {
+      getSettings: () => ({}),
+      getBots: () => [BOT_A, BOT_B],
+      listAutomations: () => [...saved.values()],
+      updateAutomation: (id: string, updates: AutomationUpdateInput) => {
+        const current = saved.get(id)
+        if (!current) {
+          throw new Error('Automation not found.')
+        }
+        const next: Automation = {
+          ...current,
+          ...(updates.prompt !== undefined ? { prompt: updates.prompt } : {}),
+          ...(updates.bot !== undefined ? { bot: updates.bot } : {}),
+          ...(updates.on !== undefined ? { on: updates.on } : {})
+        }
+        saved.set(id, next)
+        return next
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Exercises RuntimeAutomationController.update with an in-memory store.
+    const store = storeFields as unknown as RuntimeStore
+    const controller = new RuntimeAutomationController(store, {
+      showRepo: async () => {
+        throw new Error('unexpected repo lookup')
+      },
+      showManagedWorktree: async () => {
+        throw new Error('unexpected worktree lookup')
+      }
+    })
+    controller.botChat = async (_bot, id) => (id === SEAT_B ? { title: 'Ops Room' } : null)
+
+    const webhookDraft: AutomationEventTrigger = {
+      id: '',
+      source: 'webhook',
+      event: 'call',
+      rev: 0
+    }
+    const gate: { onMintStarted?: () => void; releaseMint?: () => void } = {}
+    let mintCounter = 0
+    const savedHook = vi.fn()
+    const abandonedHook = vi.fn()
+    const webhooks: AutomationWebhooks = {
+      advertised: () => true,
+      signedOut: () => false,
+      settle: async () => {
+        mintCounter += 1
+        const seq = mintCounter
+        gate.onMintStarted?.()
+        await new Promise<void>((resolve) => {
+          gate.releaseMint = resolve
+        })
+        return {
+          on: [{ id: `wh_hook-${seq}`, source: 'webhook', event: 'call', rev: 1 }],
+          operationId: `op-mint-${seq}`
+        }
+      },
+      saved: savedHook,
+      abandoned: abandonedHook
+    }
+    controller.webhooks.set(webhooks)
+
+    const runtimeFields = {
+      bots: { list: () => [BOT_A, BOT_B] },
+      getRuntimeId: () => 'test-runtime',
+      getOrchestrationDb: () => db,
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      showAutomation: (id: string) => controller.show(id),
+      automationOwnerPrecondition: () => null,
+      updateAutomation: (
+        id: string,
+        updates: Parameters<RuntimeAutomationController['update']>[1],
+        options?: AutomationUpdatePreconditions
+      ) => controller.update(id, updates, options)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Exercises AUTOMATION_METHODS against the real RuntimeAutomationController and BotGroupStore.
+    const runtime = runtimeFields as unknown as OrcaRuntimeService
+    runtimeBotGroups(runtime).store.put({
+      id: 'group-1',
+      name: 'Ops Room',
+      hostId: 'local',
+      revision: 1,
+      folder: 'group-1',
+      folderWorkspaceId: 'folder-group-1',
+      createdAt: NOW,
+      members: [
+        { botId: BOT_A.id, sessionId: SEAT_A },
+        { botId: BOT_B.id, sessionId: SEAT_B }
+      ],
+      replyMode: { kind: 'all' }
+    })
+    const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
+    const pluginOptions: RpcDispatchStreamingOptions = {
+      caller: { kind: 'desktop' },
+      plugin: { key: 'p', name: 'P', assertActive: () => {} }
+    }
+
+    const mintStarted = new Promise<void>((resolve) => {
+      gate.onMintStarted = resolve
+    })
+    const stalePluginUpdate = dispatcher.dispatch(
+      {
+        id: 'req-plugin-race',
+        authToken: 'test',
+        method: 'automation.update',
+        params: {
+          id: 'home-1',
+          updates: { prompt: 'Hijacked via race', on: [webhookDraft] }
+        }
+      },
+      pluginOptions
+    )
+    await mintStarted
+
+    // Desktop retargets the automation into seat B while webhook minting awaits.
+    const desktopRetarget = await dispatcher.dispatch(
+      {
+        id: 'req-desktop-retarget',
+        authToken: 'test',
+        method: 'automation.update',
+        params: {
+          id: 'home-1',
+          updates: { bot: SEAT_B_TARGET }
+        }
+      },
+      { caller: { kind: 'desktop' } }
+    )
+    expect(desktopRetarget).toMatchObject({
+      ok: true,
+      result: {
+        automation: { bot: { ...SEAT_B_TARGET, chat: { sessionId: SEAT_B, title: 'Ops Room' } } }
+      }
+    })
+
+    gate.releaseMint?.()
+    const pluginRaceResponse = await stalePluginUpdate
+    expect(pluginRaceResponse).toMatchObject({
+      ok: false,
+      error: { message: 'automation_changed' }
+    })
+    expect(saved.get('home-1')).toMatchObject({
+      prompt: 'Original prompt',
+      bot: { ...SEAT_B_TARGET, chat: { sessionId: SEAT_B, title: 'Ops Room' } }
+    })
+    expect(saved.get('home-1')?.on).toBeUndefined()
+    expect(abandonedHook).toHaveBeenCalledTimes(1)
+    expect(abandonedHook).toHaveBeenCalledWith('op-mint-1')
+    expect(savedHook).not.toHaveBeenCalled()
+
+    // An edit whose target stays unchanged across async webhook minting still succeeds.
+    const secondMintStarted = new Promise<void>((resolve) => {
+      gate.onMintStarted = resolve
+    })
+    const safePluginUpdate = dispatcher.dispatch(
+      {
+        id: 'req-plugin-safe',
+        authToken: 'test',
+        method: 'automation.update',
+        params: {
+          id: 'home-2',
+          updates: { prompt: 'Safe plugin edit', on: [webhookDraft] }
+        }
+      },
+      pluginOptions
+    )
+    await secondMintStarted
+    gate.releaseMint?.()
+    expect(await safePluginUpdate).toMatchObject({
+      ok: true,
+      result: {
+        automation: {
+          prompt: 'Safe plugin edit',
+          on: [{ id: 'wh_hook-2', source: 'webhook', event: 'call', rev: 1 }]
+        }
+      }
+    })
+    expect(savedHook).toHaveBeenCalledTimes(1)
+    expect(savedHook).toHaveBeenCalledWith('op-mint-2')
+    expect(abandonedHook).toHaveBeenCalledTimes(1)
   })
 })
