@@ -8,6 +8,7 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
+import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import {
   type ActiveRateLimitProvider,
   type InactiveCodexAccountInfo,
@@ -106,6 +107,7 @@ export abstract class RateLimitServiceState {
   protected zcodeOnlyFetchQueued = false
   protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
+  protected isAntigravityCycleRunning = false
   protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
   protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []
@@ -189,6 +191,12 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
+  protected inactiveAntigravityQueue: InactiveAntigravityQueueHost['state'] = {
+    inFlight: null,
+    forceQueued: false,
+    signInHolds: new Map(),
+    lastReadAt: new Map()
+  }
   protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 
@@ -259,6 +267,22 @@ export abstract class RateLimitServiceState {
         fetching.delete(accountId)
       }
     }
+  }
+
+  protected pruneInactiveClaudeState(): void {
+    this.pruneInactiveMap(
+      this.inactiveClaudeAccountsResolver?.(),
+      this.inactiveClaudeCache,
+      this.inactiveClaudeFetching
+    )
+  }
+
+  protected pruneInactiveCodexState(): void {
+    this.pruneInactiveMap(
+      this.inactiveCodexAccountsResolver?.(),
+      this.inactiveCodexCache,
+      this.inactiveCodexFetching
+    )
   }
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
