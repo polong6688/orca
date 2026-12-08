@@ -109,9 +109,6 @@ async function runCodexLoginProcess(
     ? null
     : readLoginAuthSnapshot(join(managedHomePath, 'auth.json'))
   const hasAuthBaseline = !wslInfo
-  if (cancellation.isCancelled()) {
-    throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
-  }
 
   // Stock WSL distros may lack a browser opener.
   const openAuthUrl = wslInfo ? (dependencies.openWslAuthUrl ?? null) : null
@@ -127,6 +124,10 @@ async function runCodexLoginProcess(
         interactiveLogin: null
       }
     : await createHostLoginSpawn(managedHomePath, deviceAuth !== null)
+  // Checked after the spawn config, which may await CLI path resolution.
+  if (cancellation.isCancelled()) {
+    throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
+  }
   await new Promise<void>((resolvePromise, rejectPromise) => {
     const child = dependencies.spawn({
       command: spawnConfig.command,
