@@ -62,6 +62,7 @@ export function assertBotSwitchCarried(
     carry.wait ??
     carry.places ??
     carry.webhook ??
+    carry.google ??
     botEventTriggerRefusal(bot, patch.on ?? stored.on ?? [])
   if (refusal) {
     throw new Error(refusal)

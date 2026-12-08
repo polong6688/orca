@@ -65,6 +65,9 @@ function assertBotSwitch(
   if ((edits.resultsTo ?? automation.bot.resultsTo) === 'thread' && !to.threadReplies) {
     throw new RuntimeClientError('invalid_argument', THREAD_REPLIES_UNSUPPORTED)
   }
+  if (carry.google) {
+    throw new RuntimeClientError('invalid_argument', carry.google)
+  }
   const refusal = botEventTriggerRefusal(to, rules)
   if (refusal) {
     throw new RuntimeClientError('invalid_argument', refusal)
