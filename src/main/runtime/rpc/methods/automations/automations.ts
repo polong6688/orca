@@ -16,7 +16,11 @@ import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
-import { targetInCallerChat, withCallerHome } from './runs-in-caller-chat'
+import {
+  assertBotGroupRoomAutomationCaller,
+  targetInCallerChat,
+  withCallerHome
+} from './runs-in-caller-chat'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
 
@@ -122,6 +126,7 @@ export const AUTOMATION_METHODS = [
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
       const bot = inChat && withCallerHome(context.runtime, caller, inChat)
+      assertBotGroupRoomAutomationCaller(bot, caller, context)
       const { plugin } = context
       const input = { ...params, bot }
       const automation = plugin
@@ -144,12 +149,16 @@ export const AUTOMATION_METHODS = [
     params: AutomationUpdate,
     handler: async (params, context) => {
       refuseFromLookAround(params.callerSessionId, context)
+      const caller = chatOfCaller(params.callerSessionId, context)
+      assertBotGroupRoomAutomationCaller(params.updates.bot, caller, context)
+      const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
+      const current = context.runtime.showAutomation(params.id, expectedOwner)
+      assertBotGroupRoomAutomationCaller(current.bot, caller, context)
       const automation = await context.runtime.updateAutomation(params.id, params.updates, {
-        expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
+        expectedOwner,
         destination: params.destination,
         expectedWorkspaceMode: params.expectedWorkspaceMode
       })
-      const caller = chatOfCaller(params.callerSessionId, context)
       recordAutomationSavedCard(caller, 'updated', automation)
       return { automation: automationForClient(automation, context) }
     }

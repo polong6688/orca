@@ -5,8 +5,43 @@ import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { InvalidArgumentError, type RpcContext } from '../../core'
 import { callerBotChat } from '../bots-chats'
 import { botHomeOfChat } from '../../../../bots/bot-conversation-acts-for'
+
+/** Group room runs post as the owner, so only the human owner or that room seat's member bot may schedule or edit them. */
+export function assertBotGroupRoomAutomationCaller(
+  target: AutomationBotTarget | undefined,
+  caller: string | undefined,
+  context: Pick<RpcContext, 'caller' | 'plugin' | 'runtime'>
+): void {
+  if (
+    target?.runsIn !== 'chat' ||
+    !target.chat ||
+    !isBotGroupMemberSession(target.chat.sessionId)
+  ) {
+    return
+  }
+  if (!context.plugin) {
+    const isHumanOwner =
+      context.caller?.kind === 'desktop' ||
+      (context.caller?.kind === 'paired-device' && context.caller.agent !== true)
+    if (isHumanOwner) {
+      return
+    }
+    const isOwnGroupSeat =
+      context.caller?.kind === 'local-cli' &&
+      caller !== undefined &&
+      caller === target.chat.sessionId &&
+      botGroupRoomChat(runtimeBotGroups(context.runtime), { id: target.botId }, caller) !== null
+    if (isOwnGroupSeat) {
+      return
+    }
+  }
+  throw new InvalidArgumentError(
+    'Only the human owner or the bot inside that group room seat can schedule or edit an automation targeting it.'
+  )
+}
 
 /** An automation made from a teammate's chat of its agent is theirs, whatever it runs in: stamped with
  *  their account, so its runs use their Home and act for them. The owner's are left as they are. */
