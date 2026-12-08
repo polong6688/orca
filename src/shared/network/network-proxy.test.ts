@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { chromiumBypassRulesToNoProxyEntries, getProxyUrlFromEnvironment } from './network-proxy'
+import {
+  chromiumBypassRulesToExactTargets,
+  chromiumBypassRulesToNoProxyEntries,
+  getProxyUrlFromEnvironment
+} from './network-proxy'
 
 describe('getProxyUrlFromEnvironment', () => {
   it('reads a scheme-less proxy value as the same HTTP proxy as its http:// spelling', () => {
@@ -25,10 +29,10 @@ describe('getProxyUrlFromEnvironment', () => {
 })
 
 describe('chromiumBypassRulesToNoProxyEntries', () => {
-  it('rewrites the rule forms NO_PROXY matches differently', () => {
+  it('keeps only the rules NO_PROXY matches without widening', () => {
     expect(
       chromiumBypassRulesToNoProxyEntries(
-        '*.internal;10.0.0.0/8,https://direct.example:8443,http://*;[::1];<local>;<-loopback>'
+        '*.internal;10.0.0.0/8,corp.example:80,https://direct.example,http://*;[::1];<local>;<-loopback>'
       )
     ).toEqual(['.internal', '10.0.0.0/8', '::1'])
   })
@@ -36,5 +40,21 @@ describe('chromiumBypassRulesToNoProxyEntries', () => {
   it('returns no entries for an empty list', () => {
     expect(chromiumBypassRulesToNoProxyEntries('')).toEqual([])
     expect(chromiumBypassRulesToNoProxyEntries(undefined)).toEqual([])
+  })
+})
+
+describe('chromiumBypassRulesToExactTargets', () => {
+  it('returns host, port and scheme rules NO_PROXY cannot match exactly', () => {
+    expect(
+      chromiumBypassRulesToExactTargets(
+        'corp.example;corp.example:80;https://api.example;http://10.1.2.3;[::1]:8443;*.internal'
+      )
+    ).toEqual([
+      { scheme: null, host: 'corp.example', port: null },
+      { scheme: null, host: 'corp.example', port: '80' },
+      { scheme: 'https', host: 'api.example', port: null },
+      { scheme: 'http', host: '10.1.2.3', port: null },
+      { scheme: null, host: '[::1]', port: '8443' }
+    ])
   })
 })
