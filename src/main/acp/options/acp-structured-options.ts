@@ -1,4 +1,4 @@
-import { acpEffortOption, acpWithCurrentMode } from './acp-select-choices'
+import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
 import {
   acpChatModel,
   acpConcreteModelId,
@@ -32,10 +32,6 @@ import type {
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
-function isSelect(option: SessionConfigOption): option is SelectOption {
-  return option.type === 'select'
-}
-
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {}
 
@@ -62,7 +58,7 @@ export class AcpStructuredOptions {
   commandReply: string | null = null
   // What a launch-line or model-command selection resolved to. The agent never echoes the raw
   // selector, so a concrete change away from this retires it; ordinary control proof never does.
-  private selectorProof: Readonly<Record<string, string | undefined>> | null = null
+  private selectorProof: { model?: string; effort?: string; resumeModel?: string } | null = null
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
@@ -85,6 +81,9 @@ export class AcpStructuredOptions {
   }
 
   invalidateInput(key: string): void {
+    if (this.selectorProof?.resumeModel && (key === 'model' || key === 'effort')) {
+      this.selectorProof = null
+    }
     const keys = [
       key,
       ...(key === 'model' ? ['effort', 'fastMode', 'thinking'] : []),
@@ -119,6 +118,10 @@ export class AcpStructuredOptions {
     this.selectorProof = this.currentValues()
   }
 
+  adoptResumeModel = (model: string): void => {
+    this.selectorProof = { ...this.configModelAndEffort(), resumeModel: model }
+  }
+
   /** `resolvedModel` marks selector proof: the model the agent's own command reported. */
   adoptOwnWrite(key: string, value: string, resolvedModel?: string): void {
     this.appliedInput.set(key, value)
@@ -126,17 +129,20 @@ export class AcpStructuredOptions {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
       this.selectorProof = null
-    } else if (this.selectorProof) {
+    } else if (this.selectorProof && !this.selectorProof.resumeModel) {
       this.selectorProof = { ...this.selectorProof, effort: this.currentValues().effort }
     }
   }
 
   matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
-    if (this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
+    if (!value || this.resolvesConfig || this.unobservedCurrent.has(key)) {
       return false
     }
     const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
-    return value.length > 0 && this.currentValues()[key] === native
+    const restoredModel = key === 'model' ? this.selectorProof?.resumeModel : undefined
+    return (
+      restoredModel === native || (!this.picked.has(key) && this.currentValues()[key] === native)
+    )
   }
 
   adoptSatisfiedWrite(key: string, value: string, write: AcpOptionWrite): boolean {
@@ -171,7 +177,12 @@ export class AcpStructuredOptions {
       ;['effort', 'fastMode', 'thinking'].forEach((k) => this.appliedInput.delete(k))
     }
     this.notePick(key)
-    this.adoptOwnWrite(key, value)
+    // An already-satisfied pick leaves the observed model and effort intact.
+    if (this.selectorProof?.resumeModel) {
+      this.appliedInput.set(key, value)
+    } else {
+      this.adoptOwnWrite(key, value)
+    }
     return true
   }
 
@@ -209,13 +220,14 @@ export class AcpStructuredOptions {
     obs('fastMode', this.idSelect(this.dialect.fastConfigId))
     obs('thinking', this.idSelect(this.dialect.thinkingConfigId))
     const proof = this.selectorProof
-    if (!proof || this.writing > 0) {
+    if (!proof || (this.writing > 0 && !proof.resumeModel)) {
       return
     }
-    // A role or :level selector carries thinking too; missing values are no concrete change.
-    const now = this.currentValues()
-    const drifted = (key: string) =>
-      now[key] !== undefined && proof[key] !== undefined && now[key] !== proof[key]
+    // A resumed alias needs continuous model and effort evidence.
+    const now = proof.resumeModel ? this.configModelAndEffort() : this.currentValues()
+    const drifted = (key: 'model' | 'effort') =>
+      (proof.resumeModel || (now[key] !== undefined && proof[key] !== undefined)) &&
+      now[key] !== proof[key]
     if (drifted('model') || drifted('effort')) {
       this.selectorProof = null
       this.appliedInput.delete('model')
@@ -323,6 +335,9 @@ export class AcpStructuredOptions {
     this.idSelect(this.dialect.permissionConfig?.defaultId) !== null
 
   concreteModelId = (): string | undefined => {
+    if (this.selectorProof?.resumeModel) {
+      return this.selectorProof.resumeModel
+    }
     const { model, effort } = this.currentValues()
     return acpConcreteModelId(model, effort, this.models, this.dialect, this.configOptions)
   }
@@ -331,17 +346,18 @@ export class AcpStructuredOptions {
   private currentValues = (): Readonly<Record<string, string | undefined>> =>
     acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
 
+  private configModelAndEffort = () => ({
+    model: this.select('model')?.currentValue,
+    effort: this.effortOption()?.currentValue
+  })
+
   private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)
 
   private idSelect(id: string | undefined): SelectOption | null {
     const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined
-    return option && isSelect(option) ? option : null
+    return option?.type === 'select' ? option : null
   }
 
-  private select(category: string): SelectOption | null {
-    const option = this.configOptions.find(
-      (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
-    )
-    return option && isSelect(option) ? option : null
-  }
+  private select = (category: string): SelectOption | null =>
+    acpSelectByCategory(this.configOptions, category)
 }

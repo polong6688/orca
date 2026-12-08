@@ -17,7 +17,7 @@ import type { AcpStructuredOptions } from './acp-structured-options'
 // The model a new session starts on, before the chat's first turn.
 type AcpNewSessionModelInput = {
   launch: AcpStructuredLaunch
-  connection: AcpStructuredConnection
+  connection: Pick<AcpStructuredConnection, 'exited' | 'closed' | 'setConfigOption' | 'setModel'>
   options: AcpStructuredOptions
   deps: Pick<AcpStructuredSessionAdapterDeps, 'logger'>
   signal: AbortSignal

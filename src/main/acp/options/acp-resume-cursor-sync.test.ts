@@ -3,12 +3,135 @@ import { appendAgentSessionProviderHandleLink } from '../../../shared/agent-sess
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
 import { applyAcpSessionOption } from './acp-session-option-write'
-import { buildAcpHandshakeLink, syncAcpResumeCursor } from './acp-resume-cursor-sync'
+import {
+  buildAcpHandshakeLink,
+  completeAcpHandshakeLink,
+  syncAcpResumeCursor
+} from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+const SAVED_MODEL = 'copilot/gemini-4-neon:low'
+const GROUPED_MODEL = 'gemini-4-neon-·-copilot'
+const GROUPED_CURSOR = '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
+
+function neonConfig(model: string, effort: string) {
+  return [
+    {
+      id: 'model',
+      category: 'model',
+      name: 'Model',
+      type: 'select' as const,
+      currentValue: model,
+      options: [{ value: GROUPED_MODEL, name: 'Gemini 4 Neon · Copilot' }]
+    },
+    {
+      id: 'thought_level',
+      category: 'thought_level',
+      name: 'Thought Level',
+      type: 'select' as const,
+      currentValue: effort,
+      options: [
+        { value: 'low', name: 'Low' },
+        { value: 'high', name: 'High' }
+      ]
+    }
+  ]
+}
+
+function groupedResume(configOptions = neonConfig(GROUPED_MODEL, 'low')) {
+  const response = {
+    models: {
+      currentModelId: SAVED_MODEL,
+      availableModels: [
+        { modelId: SAVED_MODEL, name: 'Gemini 4 Neon · Copilot (Low)' },
+        { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
+      ]
+    },
+    configOptions
+  }
+  const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+  options.adoptSession(response)
+  const unchangedConnection: Parameters<typeof completeAcpHandshakeLink>[0]['connection'] = {
+    kept: null,
+    exited: false,
+    closed: false,
+    setConfigOption: async () => ({ configOptions }),
+    setModel: async () => ({})
+  }
+  const link = (connection = unchangedConnection) =>
+    completeAcpHandshakeLink(
+      {
+        launch: {
+          spec: ANTIGRAVITY_LAUNCH_SPEC,
+          command: 'agy',
+          prefixArgs: [],
+          args: ['acp'],
+          cwd: '/tmp',
+          env: {},
+          envToDelete: [],
+          fullAccess: false,
+          resume: {
+            sessionId: 'native-grouped',
+            key: 'k',
+            cursor: GROUPED_CURSOR,
+            mayBeUnsaved: async () => false,
+            lossKeys: []
+          }
+        },
+        connection,
+        options,
+        acquire: { fence: 2 },
+        deps: {},
+        signal: new AbortController().signal
+      },
+      { kind: 'resume', sessionId: 'native-grouped', response },
+      null
+    )
+  return { options, link, connection: unchangedConnection }
+}
+
+it('keeps the saved concrete Antigravity variant when agy reports the matching grouped selector', async () => {
+  const { options, link } = groupedResume()
+  await expect(link()).resolves.toMatchObject({
+    link: { origin: 'resumed', handle: { nativeId: 'native-grouped' } },
+    resumeCursor: GROUPED_CURSOR
+  })
+  expect(options.matchesNativeRestoredOption('model', SAVED_MODEL)).toBe(true)
+})
+
+it('rejects a concrete Antigravity variant whose explicit effort disagrees on resume and after the write', async () => {
+  const { link } = groupedResume(neonConfig(SAVED_MODEL, 'high'))
+  await expect(link()).rejects.toThrow(
+    'antigravity did not restore the saved model copilot/gemini-4-neon:low'
+  )
+})
+
+it('keeps the concrete Antigravity cursor when reattaching a grouped model', async () => {
+  const { link, connection } = groupedResume()
+  await expect(
+    link({
+      ...connection,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This handshake step only checks whether a kept connection exists.
+      kept: {} as never
+    })
+  ).resolves.toMatchObject({ resumeCursor: GROUPED_CURSOR })
+})
+
+it('keeps the concrete Antigravity model after reselecting the observed group', async () => {
+  const { options, link, connection } = groupedResume()
+  await link()
+  await applyAcpSessionOption(
+    { spec: ANTIGRAVITY_LAUNCH_SPEC, options, connection },
+    { key: 'model', value: GROUPED_MODEL },
+    { agent: 'antigravity', timeoutMs: 5_000 }
+  )
+  expect(options.concreteModelId()).toBe(SAVED_MODEL)
+  expect(options.matchesNativeRestoredOption('model', SAVED_MODEL)).toBe(true)
+})
 
 describe('mid-session ACP resumeCursor sync', () => {
   it('syncs resumeCursor.model on model and effort switches so cold resume keeps B when A leaves catalog', async () => {

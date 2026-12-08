@@ -15,6 +15,7 @@ import {
   type acpReopenTakeover
 } from '../session/start/acp-session-reopen-failure'
 import { applyAcpConfiguredModel, restoreReplacementModel } from './acp-new-session-model'
+import { restoreAcpResumeModel } from './acp-resume-model'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
@@ -35,7 +36,10 @@ type AcpResumeCursorSession = Pick<
 export async function completeAcpHandshakeLink(
   input: {
     launch: AcpStructuredLaunch
-    connection: AcpStructuredConnection
+    connection: Pick<
+      AcpStructuredConnection,
+      'kept' | 'exited' | 'closed' | 'setConfigOption' | 'setModel'
+    >
     options: AcpStructuredOptions
     acquire: { fence: number }
     deps: Pick<
@@ -59,20 +63,22 @@ export async function completeAcpHandshakeLink(
     timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
     signal
   }
-  const write = (key: 'model' | 'effort', value: string) =>
-    applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
-  const restoredModel = !kept
-    ? started.kind === 'new'
-      ? backend && acpIsBackendReplacementReason(takeover?.replaces?.reason)
-        ? await restoreReplacementModel(input, backend, write)
-        : await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)
-      : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
-    : undefined
-  if (started.kind !== 'new' && restoredModel && options.concreteModelId() !== restoredModel) {
-    await write('model', restoredModel)
-    if (options.concreteModelId() !== restoredModel) {
-      throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
+  let restoredModel: string | undefined
+  if (started.kind !== 'new') {
+    const resumeModel = backend?.resumeModel?.(launch.resume?.cursor, started.response, options)
+    if (resumeModel) {
+      restoredModel = await restoreAcpResumeModel(connection, options, resumeModel, bound)
     }
+  } else if (!kept && backend && acpIsBackendReplacementReason(takeover?.replaces?.reason)) {
+    restoredModel = await restoreReplacementModel(input, backend, (key, value) =>
+      applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
+    )
+  } else if (!kept) {
+    restoredModel = await applyAcpConfiguredModel(
+      input,
+      started.response.models?.availableModels,
+      bound
+    )
   }
   return buildAcpHandshakeLink({
     backend,
