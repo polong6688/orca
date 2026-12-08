@@ -3,33 +3,15 @@ import type { Plugin, Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import { GUARDED_ENTRY_NAMES } from './plain-node-entry-guard'
+import { UNPACKED_MAIN_WORKER_ENTRY_NAMES } from './unpacked-main-worker-entry-names'
 
+export { UNPACKED_MAIN_WORKER_ENTRY_NAMES }
 export const UNPACKED_CHUNK_PREFIX = 'node-'
 export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
 
 export const MAX_UNPACKED_MAIN_CHUNKS = 12
 export const MAX_PRE_WHEN_READY_CHUNKS = 12
 export const MAX_TOTAL_MAIN_CHUNKS = 32
-
-// Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
-export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
-  'daemon-entry',
-  'daemon-relay-entry',
-  'session-scanner-service-entry',
-  'wsl-transcript-fs-process-entry',
-  'foreign-sqlite-reader-entry',
-  'agent-identity-worker-entry',
-  'bots-db-worker-entry',
-  'orchestration-reader-entry',
-  'session-search-worker-entry',
-  'journal-sql-worker-entry',
-  'journal-sql-reader-entry',
-  'plugin-host-entry',
-  'browser-extension-native-host-supervisor-entry',
-  'computer-sidecar',
-  'parcel-watcher-process-entry',
-  'orcad/orcad-local-serve-selection-entry'
-] as const
 
 export const UNPACKED_MAIN_ENTRY_NAMES = [
   ...UNPACKED_MAIN_WORKER_ENTRY_NAMES,
