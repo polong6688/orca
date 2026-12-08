@@ -2,6 +2,7 @@
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import type { RpcContext } from '../core'
@@ -36,8 +37,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
   if (u.claudeAccountId !== undefined) {
-    // It decides which subscription the bot's runs bill, so a bot never moves itself.
-    ownerOnly(context, 'Only your owner changes which Claude account you run on, in Orca.')
+    // Same trust as `orca account select`: anyone running orca on this computer, the owner's
+    // terminal or an agent's, may set it. A teammate the bot is shared with never bills its owner.
+    if (botShareScopeOf(context)) {
+      throw new InvalidArgumentError(
+        "Only the bot's owner changes which Claude account it runs on."
+      )
+    }
     const accounts = context.runtime.requireStore().getSettings().claudeManagedAccounts ?? []
     const account = u.claudeAccountId
       ? findClaudeAccount({ claudeManagedAccounts: accounts }, u.claudeAccountId)
