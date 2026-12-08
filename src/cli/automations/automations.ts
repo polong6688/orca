@@ -237,6 +237,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const edit = await getBotEdit(client, flags, current, botEdits, agentEdit, on, once)
     const { liveBot } = edit
     const bot = editedBotTarget(current, edit.edits, agentEdit, liveBot)
+    // A switch was allowed from this read. A chat or rule saved since then must not be replaced.
+    const switchingBot = edit.edits.botId !== undefined && edit.edits.botId !== current.bot?.botId
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {
@@ -245,6 +247,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...(destination ? { destination } : {}),
       // A setup choice that relies on the current mode must not land after a switch to existing.
       ...(setupDecision && !updates.workspaceMode ? { expectedWorkspaceMode: 'new_per_run' } : {}),
+      ...(switchingBot ? { unchangedSince: { on: current.on, bot: current.bot } } : {}),
       updates: {
         ...updates,
         ...(precheck !== undefined ? { precheck } : {}),
