@@ -54,6 +54,7 @@ import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPro
 import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native-chat-prompt-slot'
 import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
+import { QuickPromptsShownContext } from './composer/quick-prompts/quick-prompts-shown-context'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 export type { MobileNativeChatInputLockReason } from './mobile-native-chat-view-props'
@@ -96,6 +97,7 @@ export function MobileNativeChatView({
   imagePreviewsByMessageId,
   draftKey,
   composerScopeKey,
+  quickPrompts,
   onComposerTextChange,
   onAttachImage,
   onPasteImages,
@@ -188,6 +190,7 @@ export function MobileNativeChatView({
       : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null,
     send: onSend
   })
+  const composerShown = !promptOwnsInput && !offlineQueue.composerHidden
   const handleSend = useCallback(
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
@@ -206,12 +209,7 @@ export function MobileNativeChatView({
   const sendFromCard = useMemo(() => ({ typed: handleSend, sessionId }), [handleSend, sessionId])
   const drawReplyCard = useCallback(
     (card: NativeChatDirectiveBotCard) =>
-      mobileNativeChatOtherBotCard(card, {
-        cardId: '',
-        timestamp: null,
-        fallback: '',
-        fontScale
-      }),
+      mobileNativeChatOtherBotCard(card, { cardId: '', timestamp: null, fallback: '', fontScale }),
     [fontScale]
   )
   const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
@@ -328,7 +326,8 @@ export function MobileNativeChatView({
         {...{ onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
-      <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
+      <View style={composerShown ? undefined : styles.hidden}>
+        <QuickPromptsShownContext value={composerShown}>{quickPrompts}</QuickPromptsShownContext>
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
