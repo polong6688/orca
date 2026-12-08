@@ -221,8 +221,9 @@ export class ClaudeProfileRouter {
     return existsSync(join(this.args.dataRoot, 'claude-runtime-auth', 'system-default-auth.json'))
   }
 
-  userConfigDir(): string | undefined {
-    return readUserClaudeConfigDir(this.env)
+  /** Resolved, or `asSet` as the user spelled it, which Keychain lookups compare literally. */
+  userConfigDir(asSet = false): string | undefined {
+    return asSet ? readUserClaudeConfigDirAsSet(this.env) : readUserClaudeConfigDir(this.env)
   }
 
   describe(accountId: string): ClaudeProfileDescriptor {
