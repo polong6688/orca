@@ -1,4 +1,5 @@
 import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
+import type { UsageHistoryByWindow } from './usage-window-history'
 export type * from './claude-reset-grants'
 
 export type RateLimitWindow = {
@@ -172,6 +173,8 @@ export type ProviderRateLimits = {
   updatedAt: number
   /** Human-readable error message, null when status is 'ok'. */
   error: string | null
+  /** Shown beside an 'ok' reading that needs explaining, e.g. Muse before its first turn in a window. */
+  notice?: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata
 }
@@ -282,6 +285,8 @@ export type RateLimitState = {
   inactiveCodexAccounts: InactiveAccountUsage[]
   /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
   antigravityAccounts?: AntigravityAccountUsage[]
+  /** Used-percent samples of each active provider window since its last reset; absent on older hosts. */
+  usageHistory?: UsageHistoryByWindow
 }
 
 export type RuntimeTargetUsageProvider = 'claude' | 'codex'
