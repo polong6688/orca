@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getProxyUrlFromEnvironment } from './network-proxy'
+import { chromiumBypassRulesToNoProxyEntries, getProxyUrlFromEnvironment } from './network-proxy'
 
 describe('getProxyUrlFromEnvironment', () => {
   it('reads a scheme-less proxy value as the same HTTP proxy as its http:// spelling', () => {
@@ -21,5 +21,20 @@ describe('getProxyUrlFromEnvironment', () => {
       ok: true,
       value: 'http://proxy.corp:3128'
     })
+  })
+})
+
+describe('chromiumBypassRulesToNoProxyEntries', () => {
+  it('rewrites the rule forms NO_PROXY matches differently', () => {
+    expect(
+      chromiumBypassRulesToNoProxyEntries(
+        '*.internal;10.0.0.0/8,https://direct.example:8443;[::1];<local>;<-loopback>'
+      )
+    ).toEqual(['.internal', '10.0.0.0/8', 'direct.example:8443', '::1'])
+  })
+
+  it('returns no entries for an empty list', () => {
+    expect(chromiumBypassRulesToNoProxyEntries('')).toEqual([])
+    expect(chromiumBypassRulesToNoProxyEntries(undefined)).toEqual([])
   })
 })
