@@ -55,11 +55,16 @@ export type MobileRelayRecipeEnvironmentLookup = (
 /** Sidebar live rows or per-phone-request fetches, always read as the desktop. */
 export type ServerWorktreeRows = {
   sync: (listing?: MobileDesktopRelayListing) => void | Promise<void>
-  /** Fetch now or join the in-flight fetch; may return the post-fetch host listing it verified. */
+  /**
+   * Fetch now or join the in-flight fetch. Resolves with the post-fetch host listing when this
+   * call's fetch confirmed the server's rows, and null when it did not (unreachable server, a
+   * failed fetch, or a pairing that moved while the fetch ran) — callers must not treat null as
+   * fresh rows.
+   */
   refresh: (
     environmentId: string,
     host?: DescribedRelayHost
-  ) => Promise<MobileDesktopRelayListing | void>
+  ) => Promise<MobileDesktopRelayListing | null>
   /** Last-fetched rows under this pairing; null before a successful fetch. */
   rows: (environmentId: string, fence: string) => readonly MobileRelayServerWorktreeRow[] | null
   /** When the fetch behind rows() was sent (performance.now()); null when rows() is. */
