@@ -1,4 +1,5 @@
 import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal/output/terminal-model-query-authority'
+import { assertPreparedPtyAgentAccess } from '../../../agent-launch/access/project-agent-access-pty'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 
@@ -42,6 +43,27 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
   ctx.launchCommand = hostEnv.launchCommand
   ctx.baseEnv = hostEnv.baseEnv
   ctx.env = hostEnv.env
+  if (!ctx.preAdoptedStablePane) {
+    const checked = await assertPreparedPtyAgentAccess({
+      store: ctx.deps.store,
+      workspaceId: args.worktreeId,
+      cwd: ctx.cwd,
+      agent: args.launchAgent ?? (ctx.isClaudeLaunch ? 'claude' : undefined),
+      env: ctx.env,
+      command: args.command,
+      envToDelete: args.envToDelete,
+      wsl: ctx.codexSelectionTarget?.runtime === 'wsl',
+      selectedCodexHomePath: hostEnv.selectedCodexHomePath,
+      skipCodexHomeEnv: hostEnv.skipCodexHomeEnv,
+      stripInheritedOrcaCodexHome: hostEnv.stripInheritedOrcaCodexHome,
+      cleanupSessionId: ctx.ownsNewIncarnation ? ctx.effectiveSessionId : undefined,
+      connectionId: args.connectionId
+    })
+    if (checked) {
+      ctx.env = checked.env
+      args.envToDelete = checked.envToDelete
+    }
+  }
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv

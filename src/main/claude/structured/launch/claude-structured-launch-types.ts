@@ -38,6 +38,7 @@ export type ClaudeStructuredLaunch = {
   env?: Record<string, string>
   envToDelete?: readonly string[]
   claudeConfigDir: string
+  accessAccountId?: string | null
   accountRecipe?: ClaudeAccountRecipe
   providerSessionId: string
   /** The previous head leaf, carried into the publication link; never a resume argument. */

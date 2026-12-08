@@ -2,6 +2,13 @@ import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/t
 import type { PtySpawnOptions } from '../pty/provider-contract'
 
 export type LocalPtyProviderOptions = {
+  assertSpawnAccess?: (
+    id: string,
+    spawn: PtySpawnOptions,
+    env: Record<string, string>,
+    cwd: string,
+    wsl: boolean
+  ) => Promise<void>
   /** Agent command selects overlay directories; disk-presence fallback can shadow another agent. */
   buildSpawnEnv?: (
     id: string,

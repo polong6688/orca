@@ -1,6 +1,8 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { VerifiedAgentLaunchAccess } from '../../../../shared/agent-accounts/access/agent-access-policy'
+import { verifiedStructuredLaunchAccess } from './structured-agent-launch-access'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
   pinProviderRelayFront,
@@ -39,6 +41,11 @@ export type StructuredAgentLaunchSources = {
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  verifyLaunchAccess?: (
+    record: AgentSessionRecord,
+    cwd: string,
+    env: Record<string, string>
+  ) => Promise<VerifiedAgentLaunchAccess>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -116,7 +123,14 @@ export type StructuredLaunchRequest = {
 }
 
 /** What the composition sets on a launch; an agent's part never does. */
-type ComposedLaunchFields = 'cwd' | 'env' | 'envToDelete' | 'commandEnv'
+type ComposedLaunchFields =
+  | 'cwd'
+  | 'env'
+  | 'envToDelete'
+  | 'commandEnv'
+  | 'accessAccountId'
+  | 'enforceAccountAccess'
+  | 'retainedAccessAccountId'
 
 export type StructuredAgentLaunchPart<L> = {
   launch: Omit<L, ComposedLaunchFields>
@@ -139,6 +153,9 @@ export type StructuredAgentLaunchPartResolver<L> = (
 export type ComposedStructuredLaunch<L> = Omit<L, ComposedLaunchFields> & {
   cwd: string
   env: Record<string, string>
+  accessAccountId?: string | null
+  enforceAccountAccess?: boolean
+  retainedAccessAccountId?: string | null
   envToDelete: string[]
   /** See `SealedStructuredSessionChild`; absent from a read, which seals no child. */
   commandEnv?: Record<string, string>
@@ -276,11 +293,12 @@ export function composeStructuredLaunch<L>(
       inheritedEnvToDelete: merged.inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
+    const access = await verifiedStructuredLaunchAccess(sources, record, cwd, child)
     admittedRecord(definition, sources.store, identity.sessionId)
     return {
       ...launch,
       cwd,
-      env: child.env,
+      ...access,
       envToDelete: child.envToDelete,
       commandEnv: { ...commandEnv, ...child.commandEnv }
     }
@@ -319,6 +337,7 @@ export function structuredAgentLaunchSources(
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
     ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
+    ...(deps.verifyLaunchAccess ? { verifyLaunchAccess: deps.verifyLaunchAccess } : {}),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),
