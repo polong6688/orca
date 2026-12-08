@@ -21,7 +21,7 @@ type CachedServerWorktrees = FetchedServerWorktreeRows & { fence: string }
 export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   private readonly cached = new Map<string, CachedServerWorktrees>()
   // Identity-scoped fetches prevent re-pairing from joining old-server work.
-  private readonly refreshing = new Map<string, Promise<MobileDesktopRelayListing | undefined>>()
+  private readonly refreshing = new Map<string, Promise<MobileDesktopRelayListing | null>>()
 
   constructor(private readonly hosts: MobileDesktopRelayHosts) {}
 
@@ -39,10 +39,10 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   async refresh(
     environmentId: string,
     describedHost?: DescribedRelayHost
-  ): Promise<MobileDesktopRelayListing | undefined> {
+  ): Promise<MobileDesktopRelayListing | null> {
     const host = describedHost ?? describeRelayHost(await this.hosts.list(), environmentId)
     if (!host) {
-      return undefined
+      return null
     }
     const key = `${host.environmentId}\0${relayHostFence(host.identity)}`
     const inFlight = this.refreshing.get(key)
@@ -66,7 +66,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
 
   private async fetchAsDesktop(
     host: DescribedRelayHost
-  ): Promise<MobileDesktopRelayListing | undefined> {
+  ): Promise<MobileDesktopRelayListing | null> {
     try {
       const fetched = await fetchServerWorktreeRows(host.environmentId, (method, params) =>
         this.hosts.call(host, method, params, {
@@ -76,7 +76,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         })
       )
       if (!fetched) {
-        return undefined
+        return null
       }
       const postListing = await this.hosts.list()
       // Removed servers must not repopulate rows with late replies.
@@ -96,7 +96,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
       })
       return postListing
     } catch {
-      return undefined
+      return null
     }
   }
 }

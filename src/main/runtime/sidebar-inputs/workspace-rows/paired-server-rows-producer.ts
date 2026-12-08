@@ -231,17 +231,17 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  /** Fetches now, or joins the fetch in flight. */
-  refresh(environmentId: string): Promise<void> {
+  /** Fetches now, or joins the fetch in flight; the host listing only when this call confirmed the rows. */
+  refresh(environmentId: string): Promise<MobileDesktopRelayListing | null> {
     const entry = this.servers.get(environmentId)
     if (!entry || !this.hosts) {
-      return Promise.resolve()
+      return Promise.resolve(null)
     }
     if (!entry.refreshing) {
-      const refreshing = this.fetchUntilCurrent(this.hosts, entry).finally(() => {
-        entry.refreshing = null
-      })
-      entry.refreshing = refreshing
+      const hosts = this.hosts
+      entry.refreshing = this.fetchUntilCurrent(hosts, entry)
+        .then((confirmed) => (confirmed ? hosts.list() : null))
+        .finally(() => (entry.refreshing = null))
     }
     return entry.refreshing
   }
@@ -281,13 +281,16 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   }
 
   private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
+    let confirmed = false
     do {
       entry.refreshAgain = false
-      await this.fetch(hosts, entry)
+      confirmed = await this.fetch(hosts, entry)
     } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
+    return confirmed
   }
 
-  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<void> {
+  /** One fetch round; true only when its answer confirmed the rows under the current pairing. */
+  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
     const { contactGeneration } = entry
     const call = async (method: string, params?: unknown) =>
       hosts.call({ environmentId: entry.environmentId }, method, params, {
@@ -306,7 +309,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     ])
     // Discard replies from pairings replaced or removed while fetching.
     if (this.servers.get(entry.environmentId) !== entry) {
-      return
+      return false
     }
     if (catalog) {
       entry.catalog = catalog
@@ -316,7 +319,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
     if (!fetched) {
       this.unconfirm(entry)
-      return
+      return false
     }
     entry.rows = fetched.rows
     entry.rowsSentAt = fetched.sentAt
@@ -324,5 +327,6 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
     // Every answer moves the revision: rows carry activity that changes without a catalog event.
     this.revision.bump()
+    return entry.confirmed
   }
 }
