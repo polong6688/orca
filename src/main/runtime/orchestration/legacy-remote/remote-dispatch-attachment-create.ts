@@ -1,4 +1,5 @@
 import type { WorkerDispatchState, RemoteDispatchAttachmentRow } from '../db/orchestration-records'
+import type { WorkerReadOnlyBaseline } from '../../../../shared/orchestration/workers/worker-readonly-contract'
 import { OrchestrationError } from '../orchestration-error'
 import { ensureMutationReceiptCapacity } from '../db/mutation-receipts/mutation-receipt-capacity'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -18,6 +19,7 @@ export function createRemoteDispatchAttachment(
     runtimeEpoch: string
     /** Child depth computed by the Run home; absent from an old client = 1 (fails closed). */
     depth?: number
+    readonly?: boolean
     mutationReceipt: {
       callerFingerprint: string
       requestId: string
@@ -79,7 +81,8 @@ export function createRemoteDispatchAttachment(
       homePeerFingerprint: params.homePeerFingerprint,
       protocolVersion: params.protocolVersion,
       runtimeEpoch: params.runtimeEpoch,
-      depth: params.depth ?? 1
+      depth: params.depth ?? 1,
+      readonly: params.readonly
     })
     this.db.exec('COMMIT')
     return this.getRemoteDispatchAttachment(params.dispatchId) as RemoteDispatchAttachmentRow
@@ -136,16 +139,24 @@ export function recordRemoteAttachmentStage(
       `Remote Dispatch ${params.dispatchId} was not found.`
     )
   }
+  const nextState = params.state ?? current.state
+  const isTerminal =
+    nextState === 'succeeded' ||
+    nextState === 'failed' ||
+    nextState === 'stopped' ||
+    nextState === 'abandoned'
   this.db
     .prepare(
       `UPDATE remote_dispatch_attachments
        SET stage = ?, state = ?, worktree_id = ?, terminal_handle = ?, setup_state = ?,
-           effects = ?, residual_resources = ?, last_error = ?, updated_at = datetime('now')
+           effects = ?, residual_resources = ?, last_error = ?,
+           settled_at = CASE WHEN ? = 1 THEN COALESCE(settled_at, datetime('now')) ELSE settled_at END,
+           updated_at = datetime('now')
        WHERE dispatch_id = ?`
     )
     .run(
       params.stage,
-      params.state ?? current.state,
+      nextState,
       params.worktreeId ?? current.worktree_id,
       params.terminalHandle ?? current.terminal_handle,
       params.setupState ?? current.setup_state,
@@ -154,6 +165,7 @@ export function recordRemoteAttachmentStage(
         ? JSON.stringify(params.residualResources)
         : current.residual_resources,
       params.lastError ?? current.last_error,
+      isTerminal ? 1 : 0,
       params.dispatchId
     )
   return this.getRemoteDispatchAttachment(params.dispatchId) as RemoteDispatchAttachmentRow
@@ -191,12 +203,27 @@ export function updateRemoteAttachmentSetupEvidence(
   }
 }
 
+export function recordRemoteAttachmentReadOnlyBaseline(
+  this: OrchestrationDb,
+  dispatchId: string,
+  baseline: WorkerReadOnlyBaseline
+): void {
+  this.db
+    .prepare(
+      `UPDATE remote_dispatch_attachments
+       SET readonly_baseline = ?, updated_at = datetime('now')
+       WHERE dispatch_id = ?`
+    )
+    .run(JSON.stringify(baseline), dispatchId)
+}
+
 export type RemoteDispatchAttachmentCreateMethods = {
   createRemoteDispatchAttachment: typeof createRemoteDispatchAttachment
   getRemoteDispatchAttachment: typeof getRemoteDispatchAttachment
   findRemoteAttachmentForHomeRun: typeof findRemoteAttachmentForHomeRun
   recordRemoteAttachmentStage: typeof recordRemoteAttachmentStage
   updateRemoteAttachmentSetupEvidence: typeof updateRemoteAttachmentSetupEvidence
+  recordRemoteAttachmentReadOnlyBaseline: typeof recordRemoteAttachmentReadOnlyBaseline
 }
 
 export function attachRemoteDispatchAttachmentCreate(ctor: { prototype: object }): void {
@@ -205,6 +232,7 @@ export function attachRemoteDispatchAttachmentCreate(ctor: { prototype: object }
     getRemoteDispatchAttachment,
     findRemoteAttachmentForHomeRun,
     recordRemoteAttachmentStage,
-    updateRemoteAttachmentSetupEvidence
+    updateRemoteAttachmentSetupEvidence,
+    recordRemoteAttachmentReadOnlyBaseline
   })
 }

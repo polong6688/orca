@@ -8,6 +8,18 @@ export type LookAroundShell = 'bash' | 'powershell'
 
 /** A shell can read nothing else into these: no globs, braces, tildes, history or expansion. */
 const PLAIN_WORD = /^[A-Za-z0-9._/:=@,+-]+$/
+/** Worker-readonly also allows non-leading `~` (e.g. `HEAD~1`) when not preceded by `=` or `:`. */
+const WORKER_READONLY_PLAIN_WORD = /^[A-Za-z0-9._/:=@,+-][A-Za-z0-9._/:=@,+~-]*$/
+
+function isAllowedPlainWord(word: string, options: WordsOptions): boolean {
+  if (word.startsWith('=')) {
+    return false
+  }
+  if (!options.allowSafeDoubleQuotes) {
+    return PLAIN_WORD.test(word)
+  }
+  return WORKER_READONLY_PLAIN_WORD.test(word) && !/[=:]~/.test(word)
+}
 
 /** PowerShell reads curly quotes as quotes and these dashes as `-`, so a quoted value could close
  *  early; refused in both shells, since a command string may reach either. */
@@ -19,12 +31,14 @@ const INVISIBLE = /[\0-\x08\x0B\x0C\x0E-\x1F\x7F\x85\u2028\u2029\uFEFF]/
 
 /** Why a command's characters can't be checked as written: control or invisible characters, or
  *  PowerShell's curly quotes and dashes. Null when they can. */
-export function characterRefusal(command: string): string | null {
+export function characterRefusal(command: string, options: WordsOptions = {}): string | null {
   if (INVISIBLE.test(command)) {
-    return syntaxRefusal('a control or invisible character')
+    return syntaxRefusal('a control or invisible character', options)
   }
   const curly = CURLY_QUOTE_OR_DASH.exec(command)
-  return curly ? syntaxRefusal(`a curly quote or dash ("${curly[0]}"; use straight ' and -)`) : null
+  return curly
+    ? syntaxRefusal(`a curly quote or dash ("${curly[0]}"; use straight ' and -)`, options)
+    : null
 }
 
 /** Strips spaces and tabs only: `trim()` would also take newlines and a BOM the shell still reads. */
@@ -32,23 +46,49 @@ export function trimBlanks(text: string): string {
   return text.replace(/^[ \t]+|[ \t]+$/g, '')
 }
 
-type Word = { text: string; quoted: boolean }
+/** `spliced`: single-quoted runs joined by POSIX `'\''` apostrophes. */
+type Word = { text: string; quoted: boolean; spliced?: true }
+
+export type WordsOptions = {
+  /** Allow literal double-quoted strings with no `$`, `` ` ``, `\`, `!` or newlines (used by worker-readonly). */
+  allowSafeDoubleQuotes?: boolean
+  /** Allow newlines inside literal single-quoted arguments, and apostrophes spliced into them as
+   *  `'\''` (used by worker-readonly for reporting commands). */
+  allowMultilineSingleQuotes?: boolean
+  /** Context label for syntax refusal copy (defaults to `'look-around'`). */
+  context?: 'look-around' | 'worker-readonly'
+}
 
 /**
- * Splits a command into words: plain words, or single-quoted text with no quote inside. Null for
- * anything else, so no shell syntax (piping, redirection, expansion, globs) reaches the checks.
+ * Splits a command into words: plain words, single-quoted text, and optionally safe double-quoted
+ * literal text with no expansion or escape characters. Null for anything else, so no shell syntax
+ * (piping, redirection, expansion, globs) reaches the checks.
  */
-export function words(command: string): Word[] | null {
+export function words(command: string, options: WordsOptions = {}): Word[] | null {
+  const pattern = options.allowSafeDoubleQuotes
+    ? options.allowMultilineSingleQuotes
+      ? /(?<=^|[ \t])(?:'(?<single>[^']*)'(?<splices>(?:\\''[^']*')*)|"(?<double>[^"\\$`!\n\r]*)"|(?<plain>[^\s'"]+))(?=[ \t]|$)/g
+      : /(?<=^|[ \t])(?:'(?<single>[^'\n\r]*)'|"(?<double>[^"\\$`!\n\r]*)"|(?<plain>[^\s'"]+))(?=[ \t]|$)/g
+    : /(?<=^|[ \t])(?:'(?<single>[^'\n\r]*)'|(?<plain>[^\s']+))(?=[ \t]|$)/g
   const out: Word[] = []
   let consumed = ''
-  for (const match of command.matchAll(/(?<=^|[ \t])(?:'([^'\n\r]*)'|([^\s']+))(?=[ \t]|$)/g)) {
-    const [whole, quoted, plain] = match
-    if (plain !== undefined && (!PLAIN_WORD.test(plain) || plain.startsWith('='))) {
+  for (const match of command.matchAll(pattern)) {
+    const whole = match[0]
+    const { single, splices, double, plain } = match.groups ?? {}
+    if (plain !== undefined && !isAllowedPlainWord(plain, options)) {
       return null
     }
-    out.push(
-      quoted === undefined ? { text: plain ?? '', quoted: false } : { text: quoted, quoted: true }
-    )
+    if (single !== undefined) {
+      out.push(
+        splices
+          ? { text: single + splices.replace(/\\''([^']*)'/g, "'$1"), quoted: true, spliced: true }
+          : { text: single, quoted: true }
+      )
+    } else if (double !== undefined) {
+      out.push({ text: double, quoted: true })
+    } else {
+      out.push({ text: plain ?? '', quoted: false })
+    }
     consumed += whole
   }
   // Anything a word didn't take (a stray quote, a newline) is syntax this check can't read.
@@ -57,18 +97,25 @@ export function words(command: string): Word[] | null {
 }
 
 /**
- * Splits a command at `;`, `&&` and `||` outside single quotes. Where this misreads the shell's
+ * Splits a command at `;`, `&&` and `||` outside quotes. Where this misreads the shell's
  * quoting, a part keeps a stray quote and `words` refuses it.
  */
-export function chainParts(command: string): string[] {
+export function chainParts(command: string, options: WordsOptions = {}): string[] {
   const parts: string[] = []
   let start = 0
-  let quoted = false
+  let quote: "'" | '"' | null = null
   for (let index = 0; index < command.length; index++) {
     const char = command[index]
-    if (char === "'") {
-      quoted = !quoted
-    } else if (!quoted && (char === ';' || ('&|'.includes(char) && command[index + 1] === char))) {
+    if (quote !== null) {
+      if (char === quote) {
+        quote = null
+      }
+    } else if (char === '\\' && options.allowMultilineSingleQuotes) {
+      // Outside quotes a backslash escapes the next character, as `'\''` escapes its apostrophe.
+      index += 1
+    } else if (char === "'" || (options.allowSafeDoubleQuotes && char === '"')) {
+      quote = char
+    } else if (char === ';' || ('&|'.includes(char) && command[index + 1] === char)) {
       parts.push(trimBlanks(command.slice(start, index)))
       index += char === ';' ? 0 : 1
       start = index + 1
@@ -140,39 +187,59 @@ const SHELL_SYNTAX: readonly (readonly [RegExp, string, boolean])[] = [
   [/\$\(?|`/, 'expansion', true]
 ]
 
-function syntaxRefusal(what: string): string {
+function syntaxRefusal(what: string, options: WordsOptions = {}): string {
+  if (options.context === 'worker-readonly') {
+    return `This --readonly worker runs plain read-only and orchestration commands, chained only with ;, && or || and ending at most in 2>&1: ${what} isn't allowed. Use plain words, 'single quotes' (required for multi-line text or backticks/$/!/\\), or safe "double quotes".`
+  }
   return `Looking around runs plain reads, chained only with ;, && or || and ending at most in 2>&1: ${what} isn't allowed. Use plain words or 'single quotes'.`
 }
 
 /** Names the shell syntax that kept `command` from splitting into plain words. */
-export function shellSyntaxRefusal(command: string): string {
-  const unquoted = command.replace(/'[^'\n\r]*'/g, "''")
+export function shellSyntaxRefusal(command: string, options: WordsOptions = {}): string {
+  const unquoted = options.allowSafeDoubleQuotes
+    ? command.replace(
+        options.allowMultilineSingleQuotes
+          ? /'[^']*'|"[^"\\$`!\n\r]*"/g
+          : /'[^'\n\r]*'|"[^"\\$`!\n\r]*"/g,
+        "''"
+      )
+    : command.replace(/'[^'\n\r]*'/g, "''")
   for (const [pattern, name, show] of SHELL_SYNTAX) {
     const match = pattern.exec(unquoted)
     if (match) {
-      return syntaxRefusal(show ? `${name} ("${match[0]}")` : name)
+      const label =
+        name.startsWith('double quotes') && options.allowSafeDoubleQuotes
+          ? 'double quotes containing \\, $, `, ! or a newline (use single quotes instead)'
+          : show
+            ? `${name} ("${match[0]}")`
+            : name
+      return syntaxRefusal(label, options)
     }
   }
   const word = unquoted.split(/[ \t]+/).find((part) => part && !PLAIN_WORD.test(part))
-  return syntaxRefusal(`"${word ?? command}"`)
+  return syntaxRefusal(`"${word ?? command}"`, options)
 }
 
 /** Words PowerShell would pass differently from how they read: splatting, arrays, and values
  *  Windows PowerShell 5.1 re-quotes into other arguments. */
-export function powerShellWordRefusal(parts: readonly Word[]): string | null {
+export function powerShellWordRefusal(
+  parts: readonly Word[],
+  options: WordsOptions = {}
+): string | null {
   for (const { text, quoted } of parts) {
     if (quoted && text.includes('"')) {
-      return syntaxRefusal("a double quote inside 'single quotes' in PowerShell")
+      return syntaxRefusal("a double quote inside 'single quotes' in PowerShell", options)
     }
     if (quoted && (text === '' || text.endsWith('\\'))) {
-      return syntaxRefusal(`'${text}' (empty or ending in \\) in PowerShell`)
+      return syntaxRefusal(`'${text}' (empty or ending in \\) in PowerShell`, options)
     }
     if (!quoted && text.startsWith('@')) {
-      return syntaxRefusal(`"${text}" (splatting in PowerShell)`)
+      return syntaxRefusal(`"${text}" (splatting in PowerShell)`, options)
     }
     if (!quoted && text.includes(',')) {
       return syntaxRefusal(
-        `"${text}" (an array in PowerShell; repeat the flag per value, as in --json a --json b)`
+        `"${text}" (an array in PowerShell; repeat the flag per value, as in --json a --json b)`,
+        options
       )
     }
   }
@@ -182,14 +249,24 @@ export function powerShellWordRefusal(parts: readonly Word[]): string | null {
 /** On Windows a bare name may resolve to a `.cmd` or `.bat` launcher, which cmd.exe re-parses,
  *  from PowerShell or Git Bash: a quoted `&`, `|`, `<`, `>` or `^` reaches it as an operator,
  *  `%VAR%` and `!VAR!` expand, and a value without a space arrives unquoted, so `,` or `;` split it. */
-export function windowsLauncherWordRefusal(parts: readonly Word[]): string | null {
+export function windowsLauncherWordRefusal(
+  parts: readonly Word[],
+  options: WordsOptions = {}
+): string | null {
   for (const { text, quoted } of parts) {
+    if (quoted && /[\n\r]/.test(text)) {
+      return syntaxRefusal('a newline inside a quoted argument on Windows', options)
+    }
     if (quoted && /[&|<>^%!]/.test(text)) {
-      return syntaxRefusal(`'${text}' (cmd.exe reads & | < > ^ % ! even in quotes on Windows)`)
+      return syntaxRefusal(
+        `'${text}' (cmd.exe reads & | < > ^ % ! even in quotes on Windows)`,
+        options
+      )
     }
     if (quoted && /[,;]/.test(text) && !/[ \t]/.test(text)) {
       return syntaxRefusal(
-        `'${text}' (cmd.exe splits a value at , or ; when it has no space; repeat the flag per value, as in --json a --json b)`
+        `'${text}' (cmd.exe splits a value at , or ; when it has no space; repeat the flag per value, as in --json a --json b)`,
+        options
       )
     }
   }

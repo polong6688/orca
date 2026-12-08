@@ -90,6 +90,15 @@ export async function launchedUnderOtherAccount(
   return key !== null && key !== child.accountKey
 }
 
+/** Read-only enforcement is fixed at launch; a child launched under other enforcement than the
+ *  chat now asks for must take no input (one that recorded none launched without it). */
+export function structuredAgentSessionChildReadOnlyOutgrown(
+  child: { readonly readOnly?: boolean },
+  readOnlySession: boolean
+): boolean {
+  return (child.readOnly ?? false) !== readOnlySession
+}
+
 /** The bot's tools changed since this child launched; a start reads them again. */
 async function launchedWithOtherTools(
   child: OutgrownChildReading['child'],
@@ -114,6 +123,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     launchToolsChanged?: () => Promise<boolean>
+    /** Read-only enforcement toggled since this child launched (e.g. settled or switched to writable follow-up). */
+    readOnlyChanged?: () => boolean
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -167,23 +178,25 @@ export async function retireOutgrownStructuredAgentSessionChild(
       ? 'signed-out'
       : child.phase !== 'starting' && !child.close && facts.usageLimited
         ? 'usage-limit'
-        : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
-          ? 'model'
-          : (await launchedWithOtherPermissionMode(
-                session.child,
-                deps.launchPermission,
-                deps.permissionRequiresAcquisition
-              ))
-            ? 'permission-mode'
-            : (await launchedUnderOtherAccount(
+        : child.phase !== 'starting' && !child.close && deps.readOnlyChanged?.()
+          ? 'read-only-mode'
+          : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
+            ? 'model'
+            : (await launchedWithOtherPermissionMode(
                   session.child,
-                  deps.launchAccountHome,
-                  deps.launchAccountKey
+                  deps.launchPermission,
+                  deps.permissionRequiresAcquisition
                 ))
-              ? 'account'
-              : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
-                ? 'tools'
-                : null
+              ? 'permission-mode'
+              : (await launchedUnderOtherAccount(
+                    session.child,
+                    deps.launchAccountHome,
+                    deps.launchAccountKey
+                  ))
+                ? 'account'
+                : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
+                  ? 'tools'
+                  : null
   if (reason === null) {
     return
   }

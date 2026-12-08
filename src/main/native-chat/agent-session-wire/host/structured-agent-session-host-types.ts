@@ -1,4 +1,4 @@
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AdmittedMessage } from './structured-agent-session-admitted-message'
 import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -123,6 +123,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   readonly startedFor?: string
   /** Launch-time permission mode, memory-only. */
   readonly permissionMode?: AgentChatPermissionChoice
+  /** Whether the child launched under read-only session enforcement, memory-only. */
+  readonly readOnly?: boolean
   /** The account home it was launched under, in memory only; absent when its adapter reports none. */
   readonly accountHome?: AgentSessionAccountHome
   /** The saved account it launched on, when its home can't tell (memory only). */
@@ -297,6 +299,8 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
+  /** A read-only run (`readOnlySession`) also launches and submits turns in Ask, never Full Access. */
+  readOnlySession?: (sessionId: string) => boolean
   /** Orca chose this chat's first mode (a worker's): refused Auto then starts in Ask, not failing. */
   autoFallsBackToAsk?: (sessionId: string) => boolean
   /** True when the installed CLI meets the launch floor and failed only Auto's version gate. */
@@ -407,16 +411,6 @@ export type StructuredAgentSessionConversationDelivery = {
   ) => Promise<void>
 }
 
-/** A message a session took, as its host admitted it. */
-export type AdmittedMessage = {
-  sessionId: string
-  workspaceId: string
-  /** The send's id; its journal item is `agentJournalSubmissionKey(clientMessageId)`. */
-  clientMessageId: string
-  body: AgentJournalMessageItem
-  /** Sent into the running turn rather than opening one. */
-  joinsRunningTurn: boolean
-}
-
+export type { AdmittedMessage }
 export type { StructuredAgentSessionLifetimeContext } from '../termination/structured-agent-session-host-lifetime'
 export type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'

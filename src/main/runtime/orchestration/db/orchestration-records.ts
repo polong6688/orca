@@ -218,6 +218,12 @@ export type RemoteDispatchAttachmentRow = {
   depth: number
   /** Worker-host mailbox generation; the home's dispatch_contexts row is not visible here. */
   consumer_generation: number
+  /** 1 when started with `--readonly`. */
+  readonly: number
+  /** Serialized `WorkerReadOnlyBaseline` JSON captured on the worker host. */
+  readonly_baseline: string | null
+  /** Immutable terminal settlement timestamp; unaffected by post-settlement sync/setup metadata updates. */
+  settled_at: string | null
   last_error: string | null
   created_at: string
   updated_at: string

@@ -42,17 +42,9 @@ import {
   visualsByInstructions,
   type AcpInstructionsLaunchFields
 } from './acp-visuals-instructions'
+import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
-import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
-
-/** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
-export function acpProcessEnvironment(
-  launch: Pick<AcpStructuredLaunch, 'spec' | 'env' | 'envToDelete'>
-): { env: Record<string, string>; envToDelete: string[] } {
-  return launch.spec.sharedToolProcess
-    ? withoutCallerIdentity(launch.env, launch.envToDelete)
-    : { env: launch.env, envToDelete: launch.envToDelete }
-}
+export { acpProcessEnvironment } from './acp-launch-invocation'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpInstructionsLaunchFields &
@@ -65,6 +57,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     env: Record<string, string>
     envToDelete: string[]
     fullAccess: boolean
+    /** Read-only session mode (`look-around`, `reply-only`, or `worker-readonly`). */
+    readOnly?: ReadOnlySessionMode
     /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
     toolFree?: { cwd: string }
     /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
@@ -291,6 +285,7 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
+        ...(basis.readOnly ? { readOnly: basis.readOnly } : {}),
         ...acpInstructionsLaunchFields(instructions),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,

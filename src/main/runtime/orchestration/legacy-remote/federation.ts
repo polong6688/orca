@@ -1,10 +1,7 @@
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { waitForWorkerAgentReady } from '../../terminal/wait/launched-agent-composer-readiness'
 import { agentStartupBlockedMessage } from '../../terminal/wait/agent-startup-blocked-message'
-import { buildDispatchPreamble } from '../workers/launch/worker-dispatch-preamble'
-import { resolveDeliveryDispatchCliTarget } from '../workers/launch/orchestration-cli-command'
-import { sendAgentTurn } from '../turn-delivery/send-agent-turn'
-import { createWorkerBriefWriteGuard } from '../../terminal/wait/launched-agent-write-guard'
+import { sendFederatedDispatchPreamble } from './federation-preamble-delivery'
 import { OrchestrationError } from '../orchestration-error'
 import { defineOrchestrationMethod } from '../../rpc/methods/orchestration/access/orchestration-method-access'
 import { assertOrchestrationWorktreeCreationSupported } from '../../rpc/methods/orchestration/worker/start/placement/folder-worktree-placement'
@@ -34,6 +31,7 @@ import { prepareFederatedAttachmentAuthority } from './federation-attachment-aut
 import { resolveRpcWorkspaceCreatorProvenance } from '../../rpc/callers/workspace-creator-context'
 import { claimTerminalForRemoteAttach } from '../db/worker-dispatch/worker-terminal-claim'
 import { refuseUninstalledWorkerAgent } from '../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
+import { createFederatedReadOnlyCapture } from '../workers/readonly/worker-readonly-orchestration'
 
 export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
   defineOrchestrationMethod({
@@ -111,6 +109,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           protocolVersion: params.protocolVersion,
           runtimeEpoch: runtime.getRuntimeId(),
           depth: params.depth,
+          readonly: params.readonly,
           mutationReceipt: orchestrationMutation
         })
       } catch (error) {
@@ -119,7 +118,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       }
       const effects: FederationEffect[] = []
       let failedStage = createsWorktree ? 'worktree_create' : 'worktree_resolve'
-      let worktree
+      let worktree, readOnlyCapture: ReturnType<typeof createFederatedReadOnlyCapture> | undefined
       let terminalHandle = params.terminal
       let terminalCreation: RuntimeTerminalCreate | undefined
       const setupSource = createsWorktree
@@ -195,6 +194,16 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         if (!worktree || !terminalHandle) {
           throw new Error('Federated worker topology did not resolve.')
         }
+        readOnlyCapture = createFederatedReadOnlyCapture({
+          runtime,
+          db,
+          params,
+          createsWorktree,
+          worktreeId: worktree.id,
+          agent,
+          setup
+        })
+        await readOnlyCapture.captureInitial()
         const setupStage = {
           db,
           dispatchId: params.dispatchId,
@@ -226,6 +235,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               : `Agent did not become ready (${wait.status}).`
           )
         }
+        await readOnlyCapture.captureAfterSetup()
         prepareFederatedAttachmentAuthority({
           runtime,
           db,
@@ -237,33 +247,19 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           reusesTerminal: Boolean(params.terminal)
         })
         failedStage = 'dispatch_input'
-        // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
-        const briefGuard = createWorkerBriefWriteGuard(runtime, agent, !params.terminal)
-        const prompt = await sendAgentTurn({
-          kind: 'terminal',
+        const prompt = await sendFederatedDispatchPreamble({
           runtime,
-          handle: terminalHandle,
-          ...(briefGuard ? { beforeWrite: briefGuard.beforeWrite } : {}),
-          turn: {
-            purpose: 'dispatch-preamble',
-            operationId: orchestrationMutation.requestId,
-            body: buildDispatchPreamble({
-              taskId: params.taskId,
-              dispatchId: params.dispatchId,
-              taskSpec: params.taskSpec,
-              coordinatorHandle: 'Run home (relayed by Orca)',
-              workerHandle: terminalHandle,
-              devMode: params.devMode,
-              // Enforce the execution host's nesting cap using its own setting.
-              canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
-              subWorkersInOwnRun: true,
-              ...(await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
-                recheckLiveForeground: Boolean(params.terminal),
-                fallbackAgent: params.terminal ? null : agent
-              }))
-            })
-          }
-        }).finally(() => briefGuard?.dispose())
+          terminalHandle,
+          agent,
+          requestId: orchestrationMutation.requestId,
+          taskId: params.taskId,
+          dispatchId: params.dispatchId,
+          taskSpec: params.taskSpec,
+          devMode: params.devMode,
+          depth: params.depth,
+          readonly: params.readonly,
+          reusesTerminal: Boolean(params.terminal)
+        })
         effects.push({
           kind: 'dispatch_input',
           role: 'agent',
@@ -281,6 +277,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           terminalHandle,
           setup,
           launch: launch.receipt,
+          ...(readOnlyCapture.receipt ? { readonly: readOnlyCapture.receipt } : {}),
+          ...(readOnlyCapture.receipt?.warning ? { warning: readOnlyCapture.receipt.warning } : {}),
           effects,
           ...(prompt.prompt ? { prompt: prompt.prompt } : {}),
           residualResources: []
@@ -293,7 +291,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           failedStage,
           error,
           setup,
-          launch: launch.receipt
+          launch: launch.receipt,
+          readonly: readOnlyCapture?.receipt
         })
       } finally {
         releaseTerminalClaim()

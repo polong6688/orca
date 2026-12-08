@@ -5,6 +5,8 @@ import { claudeStructuredPermissionOptions } from '../structured/launch/claude-s
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import {
   CLAUDE_RELAY_KEEP,
+  claudeKeptLaunchOutgrown,
+  claudeLaunchToolsKey,
   claudeRelayKeepFor,
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
@@ -76,5 +78,41 @@ describe('a kept Claude agent and "your Claude settings"', () => {
         }
       }
     }
+  })
+
+  it('marks a kept read-only Claude process as outgrown when reattaching as writable', async () => {
+    const args = launchArgs('full-access')
+    const toolsKey = await claudeLaunchToolsKey(undefined)
+    const roNote = claudeRelayKeepFor(args, toolsKey, 'worker-readonly').note
+    const rwNote = claudeRelayKeepFor(args, toolsKey, null).note
+    const makeChild = (launchNote: string | undefined) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claudeKeptLaunchOutgrown reads only attachResult.launchNote and replayAcked.
+      ({
+        attachResult: { launchNote },
+        replayAcked: () => true
+      }) as unknown as RelayedProviderChild
+    const keptReadOnly = makeChild(roNote)
+    const keptWritable = makeChild(rwNote)
+
+    const check = async (
+      child: RelayedProviderChild,
+      readOnly: 'worker-readonly' | null,
+      options: { toolsOutdated?: boolean; owesWork?: boolean } = {}
+    ): Promise<boolean | 'pending' | undefined> => {
+      const fn = await claudeKeptLaunchOutgrown(child, {}, undefined, readOnly)
+      return fn(options.toolsOutdated ?? false, async () => options.owesWork ?? false)
+    }
+
+    expect(await check(keptReadOnly, 'worker-readonly')).toBeUndefined()
+    expect(await check(keptReadOnly, null)).toBe(true)
+    expect(await check(keptWritable, 'worker-readonly')).toBe(true)
+    expect(await check(keptWritable, null)).toBeUndefined()
+
+    // While a kept child owes work, a readOnly mismatch returns 'pending' (never false / not-due)
+    // so a worker-readonly send can never enter a writable child (nor vice versa).
+    expect(await check(keptWritable, 'worker-readonly', { owesWork: true })).toBe('pending')
+    expect(await check(keptReadOnly, null, { owesWork: true })).toBe('pending')
+    // Normal MCP tool refreshes still defer with false while open work is owed.
+    expect(await check(keptWritable, null, { toolsOutdated: true, owesWork: true })).toBe(false)
   })
 })

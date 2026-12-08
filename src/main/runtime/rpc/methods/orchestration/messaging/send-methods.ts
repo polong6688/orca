@@ -21,6 +21,7 @@ import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
+import { verifyReadOnlyWorkerDone } from '../../../../orchestration/workers/readonly/worker-readonly-orchestration'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -260,14 +261,16 @@ export const ORCHESTRATION_SEND_METHODS = [
           },
           withSendWarnings
         )
+        // Async Git verification runs before admission so the waiter check and insert stay synchronous.
+        const sendParams = await verifyReadOnlyWorkerDone(runtime, db, routing.dispatchId, params)
         const fed = Boolean(federatedTarget)
-        const admit = admitPointToPointDelivery(context, to, params, fed, addressedDispatchId)
+        const admit = admitPointToPointDelivery(context, to, sendParams, fed, addressedDispatchId)
         const takenByWaiter = admit instanceof Promise ? await admit : admit
         if (admit instanceof Promise && addressedDispatchId) {
           assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
         }
         const sent = sendPointToPointMessage({
-          params,
+          params: sendParams,
           runtime,
           db,
           from,
@@ -285,7 +288,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s)
         })
-        return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
+        return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, sendParams.type)
       }
       return sendGroupMessage({
         params,

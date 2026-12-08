@@ -134,6 +134,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
+  readonly?: boolean
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
@@ -150,8 +151,10 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   const support = agentChatPermissionModes(args.agent)
   const { parentPermission } = args
   // Another agent's own settings say nothing about this one's: the new-chat default, only for the owner's turn.
-  const inheritedMode =
-    parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
+  // A --readonly worker never inherits full-access or auto from its coordinator; it always asks.
+  const inheritedMode = args.readonly
+    ? 'ask'
+    : parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
       ? parentPermission.ownerTurn
         ? undefined
         : 'ask'
@@ -170,6 +173,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     agent: args.agent,
     dispatchId: args.dispatchId,
     person: args.person,
+    ...(args.readonly ? { readonly: true } : {}),
     ...(options ? { options } : {})
   })
   args.effects.push({

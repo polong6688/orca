@@ -17,7 +17,7 @@ import {
 } from './worker-start-selector-refusal'
 import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
+import { placeWorkerAgent } from './placement/worker-start-agent-placement'
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
 import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 import type { WorkerStartInput } from './worker-start-input'
@@ -26,7 +26,10 @@ import {
   persistGatedSetupSpawnFailure,
   persistWorkerReadinessStage
 } from './readiness/worker-setup-gate'
-import { failWorkerStartWithReceipt } from './worker-start-receipt'
+import {
+  createLocalWorkerStartOutcomeHandlers,
+  handOverPlacedLocalWorker
+} from './local-worker-start-outcome'
 import {
   assertExplicitWorkerUsable,
   explicitWorkerWorkspace
@@ -34,22 +37,16 @@ import {
 import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
 import { chatAssigneeOf } from '../../chat-assignee-admission'
 import { recordCreatedWorkerTerminalCustody } from './placement/created-worker-terminal-custody'
-import {
-  closeFailedSetupOnceRetryReady,
-  releaseRetriedWorkerTerminal
-} from '../release/retried-worker-terminal-release'
+import { releaseRetriedWorkerTerminal } from '../release/retried-worker-terminal-release'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
-import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
-import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
+import { wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
 import type { WorkerStartMutation } from './worker-start-mutation'
-import {
-  prepareWorkerStartCard,
-  recordWorkerStartOutcome
-} from '../../../../../orchestration/workers/launch/worker-start-card'
-import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
+import { prepareWorkerStartCard } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import { createLocalReadOnlyTracker } from '../../../../../orchestration/workers/readonly/worker-readonly-orchestration'
+import type { WorkerReadOnlyStartReceipt } from '../../../../../../../shared/orchestration/workers/worker-readonly-contract'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -148,37 +145,36 @@ export async function startLocalWorker(args: {
   const task = started.task
   let terminalHandle = params.terminal
   let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
+  let readonlyReceipt: WorkerReadOnlyStartReceipt | undefined
   let failedStage = 'terminal_create'
   const onStage = (stage: string) => void (failedStage = stage)
   let result: unknown
-  const failStart = (error: unknown, stage = failedStage): Promise<unknown> =>
-    failWorkerStartWithReceipt({
-      runtime,
-      structuredSession: placed?.structuredSession ?? null,
-      db,
-      runId: run.id,
-      taskId: task.id,
-      dispatchId: started.dispatch.id,
-      failedStage: stage,
-      error,
-      setup: placed?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
-      launch: placed?.launch ?? launch.receipt,
-      mode,
-      warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning)
-    })
-  const recordOutcome = (outcome: unknown): void => {
-    closeFailedSetupOnceRetryReady(runtime, db, params.retryOf, outcome)
-    recordWorkerStartOutcome(recordStart, outcome, {
-      reusedTerminal: Boolean(params.terminal),
-      dispatchId: started.dispatch.id,
-      taskId: task.id,
-      workerAddress: terminalHandle,
-      task: task.spec,
-      agent: agent ?? null,
-      followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
-    })
-  }
+  const { failStart, recordOutcome } = createLocalWorkerStartOutcomeHandlers({
+    runtime,
+    db,
+    run,
+    task,
+    dispatchId: started.dispatch.id,
+    retryOf: params.retryOf,
+    reusedTerminal: Boolean(params.terminal),
+    agent,
+    launchReceipt: launch.receipt,
+    retryLaunchWarning,
+    followUp: args.followUp,
+    recordStart,
+    getState: () => ({ placed, readonlyReceipt, mode, terminalHandle, failedStage })
+  })
   try {
+    const readOnlyTracker = createLocalReadOnlyTracker({
+      runtime,
+      db,
+      readonly: params.readonly,
+      createsWorktree,
+      requestedWorktree,
+      coordinatorWorktreeId,
+      dispatchId: started.dispatch.id
+    })
+    await readOnlyTracker.captureBeforeLaunch(resolvedWorktree?.id)
     placed = await placeWorkerAgent({
       runtime,
       db,
@@ -202,6 +198,15 @@ export async function startLocalWorker(args: {
     mode = placed.mode
     terminalHandle = placed.terminalHandle
     const { structuredSession, setupReceipt, worktree } = placed
+    const finalizedReadOnly = await readOnlyTracker.finalizePlacement(
+      worktree.id,
+      mode.mode,
+      agent ?? null,
+      Boolean(params.terminal),
+      setupReceipt,
+      placed.startupPromptCarried
+    )
+    readonlyReceipt = finalizedReadOnly.receipt
     const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
     const setupStage = {
       db,
@@ -237,7 +242,6 @@ export async function startLocalWorker(args: {
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
-    const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     const bindTerminal = createWorkerTerminalBinder({
       runtime,
       setupStage,
@@ -249,51 +253,40 @@ export async function startLocalWorker(args: {
     if (placement.startupPromptCarried) {
       bindTerminal()
     }
-    const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
-      bindTerminal()
-      if (workerChat) {
-        rebindReusedStructuredWorker(handle, db)
-      }
-      return deliverAndSettleWorkerStartReadiness({
-        runtime,
-        db,
-        run,
-        task: placement.extraSpec
-          ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }
-          : task,
-        dispatchId: started.dispatch.id,
-        dispatchDepth: started.dispatch.depth,
-        structuredSession,
-        terminalHandle: handle,
-        coordinatorHandle: params.from,
-        devMode: params.devMode,
-        requestId,
-        agent: agent ?? null,
-        launchedAgent: external || workerChat ? null : (agent ?? null),
-        ...carriedDelivery(),
-        setupReceipt,
-        launchReceipt: placement.launch,
-        mode,
-        timeoutMs,
-        readinessDeadline: deliveryDeadline,
-        effects,
-        terminalRevealWarning: warning,
-        onStage
-      })
-    }
-    result = await handOverWhenReady({
+    result = await handOverPlacedLocalWorker({
       runtime,
+      db,
+      run,
+      task: placement.extraSpec
+        ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }
+        : task,
+      dispatchId: started.dispatch.id,
+      dispatchDepth: started.dispatch.depth,
       structuredSession,
+      terminalHandle: handle,
+      coordinatorHandle: params.from,
+      devMode: params.devMode,
+      requestId,
+      agent: agent ?? null,
+      launchedAgent: external || workerChat ? null : (agent ?? null),
+      carriedDelivery,
+      setupReceipt,
+      launchReceipt: placement.launch,
+      mode,
+      readonly: params.readonly,
+      readonlyReceipt,
+      beforeHandOver: finalizedReadOnly.beforeHandOver,
+      onReadOnlyReceiptUpdated: (updated) => void (readonlyReceipt = updated),
+      timeoutMs,
+      readinessDeadline,
+      effects,
+      terminalRevealWarning: warning,
+      onStage,
+      bindTerminal,
       workerChat: Boolean(workerChat),
       setupStage,
       readiness,
-      timeoutMs,
-      readinessDeadline,
       launchedAt,
-      receipt: awaitingReceipt,
-      onSetupFailed: () => onStage('setup_wait'),
-      handOver,
-      bindTerminal,
       onHandedOver: recordOutcome,
       fail: failStart
     })

@@ -102,6 +102,7 @@ export function parseFederatedLifecycle(
     completedBy: `dispatch:${dispatchId}`,
     filesModified: payload.filesModified,
     reportPath: payload.reportPath,
+    ...(payload.readonlyVerification ? { readonlyVerification: payload.readonlyVerification } : {}),
     completedAt: new Date().toISOString()
   }
   return {

@@ -5,6 +5,7 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
+import { inheritTerminalRetryReadOnly } from '../../../../../orchestration/workers/readonly/worker-readonly-orchestration'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   createPendingWorkerLaunchReceipt,
@@ -38,6 +39,7 @@ export async function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
+    readonly?: boolean
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
   }
@@ -48,7 +50,7 @@ export async function withRetryWorkerLaunchDefaults<
   params: T
 ): Promise<T & { inheritedLaunchPreferences?: boolean; inheritedWorktree?: boolean }> {
   if (!params.retryOf || params.terminal) {
-    return params
+    return params.retryOf ? inheritTerminalRetryReadOnly(db, taskId, params) : params
   }
   const priorContext = db.getDispatchContextById(params.retryOf)
   if (!priorContext) {
@@ -104,7 +106,8 @@ export async function withRetryWorkerLaunchDefaults<
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const inheritPreferences =
     !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
-  if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
+  const inheritReadOnly = params.readonly === undefined && prior.readonly === true
+  if (agent === params.agent && !inheritPreferences && !inheritReadOnly && !inherited.worktree) {
     return params
   }
   return {
@@ -113,7 +116,8 @@ export async function withRetryWorkerLaunchDefaults<
     ...(agent !== undefined ? { agent } : {}),
     ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
     ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
-    ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {}),
+    ...(inheritReadOnly ? { readonly: true } : {})
   }
 }
 
@@ -222,20 +226,17 @@ export function withRemoteStartWarning<T>(answer: T, warning: string | undefined
 }
 
 function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
-  if (!(error instanceof OrchestrationError)) {
-    return false
-  }
-  if (
-    typeof error.data === 'object' &&
-    error.data !== null &&
-    'dispatchId' in error.data &&
-    typeof error.data.dispatchId === 'string'
-  ) {
-    return false
-  }
+  const data = error instanceof OrchestrationError ? error.data : null
+  const hasDispatch =
+    typeof data === 'object' &&
+    data !== null &&
+    'dispatchId' in data &&
+    typeof data.dispatchId === 'string'
   return (
-    error.code === 'capability_unsupported' ||
-    (error.code === 'invalid_argument' && REMOTE_LAUNCH_PREFERENCE_MESSAGE.test(error.message))
+    error instanceof OrchestrationError &&
+    !hasDispatch &&
+    (error.code === 'capability_unsupported' ||
+      (error.code === 'invalid_argument' && REMOTE_LAUNCH_PREFERENCE_MESSAGE.test(error.message)))
   )
 }
 
@@ -276,36 +277,33 @@ async function inheritRemoteRetryWorktree(
   }
 ): Promise<{ worktree?: string; inheritedWorktree?: true }> {
   if (!on) {
-    const serverName = hasServerResolver(runtime)
-      ? await remoteServerName(runtime, prior.environmentId, prior.recordedName)
+    const resolveServer = runtime.resolveOrchestrationWorkerServer?.bind(runtime)
+    const serverName = resolveServer
+      ? await remoteServerName(
+          { resolveOrchestrationWorkerServer: resolveServer },
+          prior.environmentId,
+          prior.recordedName
+        )
       : (prior.recordedName ?? prior.environmentId)
     throw retryRemoteHostMismatchError(retryOf, serverName)
   }
-  const targetServer = await runtime.resolveOrchestrationWorkerServer?.(on)
-  if (targetServer?.environmentId !== prior.environmentId) {
+  if (
+    (await runtime.resolveOrchestrationWorkerServer?.(on))?.environmentId !== prior.environmentId
+  ) {
     return {}
   }
   if (!prior.worktreeId) {
-    if (prior.peerResolvesMissing) {
-      return {}
+    if (!prior.peerResolvesMissing) {
+      throw retryWorkspaceGoneError(retryOf)
     }
-    throw retryWorkspaceGoneError(retryOf)
+    return {}
   }
   return { worktree: `id:${prior.worktreeId}`, inheritedWorktree: true }
 }
 
-function hasServerResolver(
-  runtime: RetryLaunchRuntime
-): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
-  return typeof runtime.resolveOrchestrationWorkerServer === 'function'
-}
-
 function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
-  if (isTuiAgent(selector)) {
-    return selector
-  }
   try {
-    return runtime.resolveOrchestrationAgentLauncher?.(selector)
+    return isTuiAgent(selector) ? selector : runtime.resolveOrchestrationAgentLauncher?.(selector)
   } catch {
     return undefined
   }
