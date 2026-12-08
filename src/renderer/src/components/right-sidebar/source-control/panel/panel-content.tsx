@@ -14,6 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
 import { useSourceControlScope } from './worktree-scope'
 import { cn } from '@/lib/class-names'
+import { HiddenTestFilesRow } from '../listing/hidden-test-files-row'
 
 const NO_COMMENT_COUNTS = new Map<string, number>()
 
@@ -44,6 +45,7 @@ export function SourceControlPanelContent({
     filterExpanded,
     filterQuery,
     filteredBranchEntries,
+    hiddenBranchTestCount,
     handleContextMenu,
     handleOpenDiff,
     handleResolveConflictsWithAI,
@@ -94,7 +96,7 @@ export function SourceControlPanelContent({
     conflictOperation === 'revert' ? model.activeRepoTarget : null
   )
   const hasFilteredUncommittedEntries = displaySections.length > 0
-  const hasFilteredBranchEntries = filteredBranchEntries.length > 0
+  const hasFilteredBranchEntries = filteredBranchEntries.length > 0 || hiddenBranchTestCount > 0
   const scopeKind = changeScope.kind
   const currentCommitFiles =
     changeScope.kind === 'commit' && commitScopeFiles?.commitId === changeScope.commit.id
@@ -273,13 +275,14 @@ export function SourceControlPanelContent({
           countTitle={branchSectionCountTitle(
             t,
             branchSummary,
-            filteredBranchEntries.length,
+            filteredBranchEntries.length + hiddenBranchTestCount,
             branchEntries.length
           )}
           sectionKey="branch"
           onViewAll={() => openBranchAllDiffs(currentWorktreeId, worktreePath, branchSummary)}
           activeOpenRowKeys={activeOpenRowKeys}
           filteredBranchEntries={filteredBranchEntries}
+          hiddenTestCount={hiddenBranchTestCount}
           collapsedSections={collapsedSections}
           toggleSection={toggleSection}
           sourceControlViewMode={sourceControlViewMode}
@@ -309,6 +312,7 @@ export function SourceControlPanelContent({
           }
           activeOpenRowKeys={activeOpenRowKeys}
           filteredBranchEntries={filteredBranchEntries}
+          hiddenTestCount={hiddenBranchTestCount}
           collapsedSections={collapsedSections}
           toggleSection={toggleSection}
           sourceControlViewMode={sourceControlViewMode}
@@ -338,6 +342,13 @@ export function SourceControlPanelContent({
           ) : null}
         </SourceControlBranchSection>
       ) : null}
+
+      <HiddenTestFilesRow
+        count={displaySections.reduce(
+          (total, section) => total + section.hiddenTestCount,
+          hiddenBranchTestCount
+        )}
+      />
 
       {stickyFilterActive ? (
         // Height is fitted by useStickyFilterScroll so the stuck header never moves while filtering.
