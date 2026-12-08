@@ -9,6 +9,7 @@ import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
 import { buildRuntimeWorktreePsSummaries } from '../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
 import { collectAgentWorkspaceSet } from '../runtime/workspaces/process-listing/agent-workspace-set'
 import { updateRuntimeManagedWorktreeMetadata } from '../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
+import type { ResolvedWorkspaceParent } from '../runtime/workspaces/lineage/runtime-worktree-lineage-resolution'
 import { BOT_TAKE_OVER_METHOD } from '../runtime/rpc/methods/bots-take-over'
 import { withTeammateLists } from './team-share/teammate-workspace-lists'
 import * as teammateWorkspaceView from './team-share/teammate-workspace-view'
@@ -382,56 +383,45 @@ describe('durable workspace botOwner (step 1)', () => {
 
   it('survives parent removal and manual re-parent, and refuses local botOwner spoofing', async () => {
     const workerId = 'repo-demo::/work/wt-stamped'
-    const otherHumanId = 'repo-demo::/work/wt-other-human'
     const stamp: WorkspaceBotOwner = {
       installationId: INST_ALPHA,
       botId: BOT_NOVA_ID,
       how: 'created'
     }
     const { store, metas } = makeInMemoryStore({
-      metas: {
-        [workerId]: makeMeta(workerId, { botOwner: stamp }),
-        [otherHumanId]: makeMeta(otherHumanId)
-      }
+      metas: { [workerId]: makeMeta(workerId, { botOwner: stamp }) }
     })
     const workerRow = makeWorktreeRow(workerId, { botOwner: stamp })
-    const otherRow = makeWorktreeRow(otherHumanId)
-
-    await updateRuntimeManagedWorktreeMetadata({
-      selector: `id:${workerId}`,
-      updates: {
-        botOwner: { installationId: INST_ALPHA, botId: BOT_ORION_ID, how: 'created' },
-        lineage: { parentWorktree: `id:${otherHumanId}` }
-      },
-      store,
-      ports: {
-        resolveWorktree: async () => workerRow,
-        resolveParent: async () => ({
-          type: 'worktree',
-          workspaceKey: `worktree:${otherHumanId}`,
-          worktree: otherRow,
-          instanceId: otherRow.instanceId!
-        }),
-        validateParent: () => {},
-        invalidateResolved: () => {},
-        invalidateScan: () => {},
-        notifyChanged: () => {},
-        showWorktree: async () => workerRow
-      }
-    })
-    expect(metas[workerId]?.botOwner).toEqual(stamp)
-
     const noParentPorts = {
       resolveWorktree: async () => workerRow,
-      resolveParent: async () => {
-        throw new Error('unused')
-      },
+      resolveParent: () => Promise.reject(new Error('unused')),
       validateParent: () => {},
       invalidateResolved: () => {},
       invalidateScan: () => {},
       notifyChanged: () => {},
       showWorktree: async () => workerRow
     }
+    const homePorts = {
+      ...noParentPorts,
+      resolveParent: async (): Promise<ResolvedWorkspaceParent> => ({
+        type: 'folder',
+        workspaceKey: `folder:${HOME_NOVA}`,
+        folderWorkspace: store.getFolderWorkspace!(HOME_NOVA)!,
+        instanceId: HOME_NOVA
+      })
+    }
+
+    await updateRuntimeManagedWorktreeMetadata({
+      selector: `id:${workerId}`,
+      updates: {
+        botOwner: { installationId: INST_ALPHA, botId: BOT_ORION_ID, how: 'created' },
+        lineage: { parentWorktree: `folder:${HOME_NOVA}`, matchFolderWorkspaces: true }
+      },
+      store,
+      ports: homePorts
+    })
+    expect(metas[workerId]?.botOwner).toEqual(stamp)
+
     await updateRuntimeManagedWorktreeMetadata({
       selector: `id:${workerId}`,
       updates: { lineage: { noParent: true } },
@@ -447,13 +437,18 @@ describe('durable workspace botOwner (step 1)', () => {
     )
     expect(readHostBotWorkspacePlace(store, workerId)).toBe('below-home')
 
+    // Nested under the bot's home, the chain owns it too, so the release leaves that parent as well.
     await updateRuntimeManagedWorktreeMetadata({
       selector: `id:${workerId}`,
-      updates: { clearBotOwner: true },
+      updates: {
+        clearBotOwner: true,
+        lineage: { parentWorktree: `folder:${HOME_NOVA}`, matchFolderWorkspaces: true }
+      },
       store,
-      ports: noParentPorts
+      ports: homePorts
     })
     expect(metas[workerId]?.botOwner).toBeUndefined()
+    expect(store.getWorkspaceLineage!(`worktree:${workerId}`)).toBeUndefined()
     expect(
       botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })
     ).toBeNull()
