@@ -1,3 +1,5 @@
+import { scanMistralVibeUsage } from '../../mistral-vibe-analytics/scanner'
+import type { MistralVibeUsagePersistedFile } from '../../mistral-vibe-analytics/types'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
@@ -129,6 +131,23 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'opencode',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'mistral-vibe': {
+      const result = await scanMistralVibeUsage(
+        request.worktrees,
+        request.homes ?? [],
+        onFilesScanned,
+        await readUsageSourceCache<MistralVibeUsagePersistedFile>(request.sourceCache)
+      )
+      if (result.ledgerChanged) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
+      return {
+        operation: 'scan',
+        providerId: 'mistral-vibe',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

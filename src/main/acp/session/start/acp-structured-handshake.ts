@@ -156,6 +156,7 @@ export async function initializeAcpStructuredSession(
               {
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
+                additionalDirectories: launch.additionalDirectories,
                 sessionId: resume.sessionId,
                 ...acpSessionStartMeta(
                   spec,
@@ -203,6 +204,7 @@ export async function initializeAcpStructuredSession(
         {
           cwd: launch.cwd,
           mcpServers: launch.mcpServers ?? [],
+          additionalDirectories: launch.additionalDirectories,
           ...acpSessionStartMeta(spec, meta, sessionMeta),
           ...setup
         },

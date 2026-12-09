@@ -85,6 +85,18 @@ type AiVaultAgentSourceTable = Record<
 
 // OpenCode and Antigravity use dedicated discovery for their storage layouts.
 export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
+  'mistral-vibe': {
+    rootDirs: (options, wslHomes) => [
+      ...(options.mistralVibeSessionDirs ?? [
+        join(process.env.VIBE_HOME || join(homedir(), '.vibe'), 'logs', 'session', 'unified')
+      ]),
+      ...wslHomes.map((home) => join(home, '.vibe', 'logs', 'session', 'unified'))
+    ],
+    extensions: [''],
+    filePredicate: (path) => basename(path) === 'CURRENT',
+    directoryPredicate: (_name, depth) => depth === 0,
+    dedupeRealRootDirs: true
+  },
   claude: {
     rootDirs: (options, wslHomeDirs) =>
       claudeProjectsRootDirs({
