@@ -28488,6 +28488,7 @@
       "worktreePalette": "Search everything",
       "worktreeNavigateUp": "Previous worktree",
       "worktreeNavigateDown": "Next worktree",
+      "workspaceNextAttention": "Go to next workspace that needs you",
       "workspaceCreate": "Create worktree",
       "workspaceRename": "Rename worktree",
       "voiceDictation": "Dictation",
@@ -33681,5 +33682,8 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "workspaceAttention": {
+    "nothingWaiting": "Nothing needs you right now"
   }
 }
