@@ -19,6 +19,7 @@ import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { formatAutomationResultsTo } from './automation-results-to'
+import { formatAutomationRunTimestamps } from './automation-run-timestamps'
 
 /** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
 const columnField = (value: string): string =>
@@ -284,6 +285,7 @@ export function formatAutomationRun(
     `status: ${result.run.status}`,
     `trigger: ${result.run.trigger}`,
     `scheduledFor: ${new Date(result.run.scheduledFor).toISOString()}`,
+    ...formatAutomationRunTimestamps(result.run),
     ...(result.run.workspaceId ? [`workspaceId: ${result.run.workspaceId}`] : []),
     ...(result.run.terminalSessionId ? [`terminalSessionId: ${result.run.terminalSessionId}`] : []),
     ...(result.run.terminalPaneKey ? [`terminalPaneKey: ${result.run.terminalPaneKey}`] : []),
@@ -321,9 +323,14 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
     return 'No automation runs found.'
   }
   return result.runs
-    .map(
-      (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+    .map((run) =>
+      [
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}`,
+        columnField(run.title),
+        ...formatAutomationRunTimestamps(run),
+        ...(run.precheckResult ? [`precheck: ${formatAutomationRunPrecheck(run)}`] : []),
+        ...(run.error ? [`error: ${run.error}`] : [])
+      ].join('\n')
     )
     .join('\n\n')
 }
