@@ -28454,6 +28454,7 @@
   "keybindings": {
     "title": {
       "chatFind": "Найти в чате",
+      "editorCommandPalette": "Палитра команд",
       "editorFind": "Найти в редакторе",
       "editorReplace": "Заменить в редакторе",
       "editorToggleChangesView": "Включить или выключить просмотр изменений",
