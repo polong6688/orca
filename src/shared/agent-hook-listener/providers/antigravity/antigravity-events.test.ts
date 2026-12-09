@@ -452,3 +452,152 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
     })
   ).toMatchObject({ state: 'working', workingMode: undefined, mainAgent: undefined })
 })
+
+it('does not park on a failed swarm_wait when error PostToolUse arrives before PreToolUse, while keeping successful parking and out-of-order run_command cleanup intact', () => {
+  const state = createHookListenerState()
+  const paneKey = 'tab-ooo:11111111-1111-4111-8111-111111111111'
+  const send = (event: string, payload: Record<string, unknown>) =>
+    normalizeAntigravityEvent(state, event, '', paneKey, payload)
+
+  // Parent turn: detached error PostToolUse arrives before its PreToolUse, followed by idle Stop -> done.
+  send('PreInvocation', { conversationId: 'coord-ooo' })
+  send('PostToolUse', {
+    conversationId: 'coord-ooo',
+    toolCall: { name: 'swarm_wait', args: { since: -1 } },
+    error: 'invalid since value'
+  })
+  send('PreToolUse', {
+    conversationId: 'coord-ooo',
+    toolCall: { name: 'swarm_wait', args: { since: -1 } }
+  })
+  expect(
+    send('Stop', {
+      conversationId: 'coord-ooo',
+      fullyIdle: true,
+      terminationReason: 'NO_TOOL_CALL',
+      last_assistant_message: 'Finished after error.'
+    })
+  ).toMatchObject({ state: 'done', lastAssistantMessage: 'Finished after error.' })
+
+  // A failed out-of-order swarm_wait followed by a successful retry in the same turn still parks.
+  send('PreInvocation', { conversationId: 'coord-ooo' })
+  send('PostToolUse', {
+    conversationId: 'coord-ooo',
+    stepIdx: 1,
+    toolCall: { name: 'swarm_wait', args: { since: -1 } },
+    error: 'invalid since value'
+  })
+  send('PreToolUse', {
+    conversationId: 'coord-ooo',
+    stepIdx: 1,
+    toolCall: { name: 'swarm_wait', args: { since: -1 } }
+  })
+  send('PreToolUse', {
+    conversationId: 'coord-ooo',
+    stepIdx: 2,
+    toolCall: { name: 'swarm_wait', args: { since: 5 } }
+  })
+  send('PostToolUse', {
+    conversationId: 'coord-ooo',
+    stepIdx: 2,
+    toolCall: { name: 'swarm_wait', args: { since: 5 } }
+  })
+  expect(
+    send('Stop', {
+      conversationId: 'coord-ooo',
+      fullyIdle: true,
+      terminationReason: 'TERMINAL_CUSTOM_HOOK'
+    })
+  ).toMatchObject({ state: 'working', mainAgent: { state: 'done' } })
+
+  // An older failed PostToolUse arriving after a successful retry must not clear the retry's park.
+  send('PreInvocation', { conversationId: 'coord-ooo' })
+  send('PreToolUse', {
+    conversationId: 'coord-ooo',
+    stepIdx: 10,
+    toolCall: { name: 'swarm_wait', args: { since: -1 } }
+  })
+  send('PreToolUse', {
+    conversationId: 'coord-ooo',
+    stepIdx: 11,
+    toolCall: { name: 'swarm_wait', args: { since: 5 } }
+  })
+  send('PostToolUse', {
+    conversationId: 'coord-ooo',
+    stepIdx: 11,
+    toolCall: { name: 'swarm_wait', args: { since: 5 } }
+  })
+  send('PostToolUse', {
+    conversationId: 'coord-ooo',
+    stepIdx: 10,
+    toolCall: { name: 'swarm_wait', args: { since: -1 } },
+    error: 'invalid since value'
+  })
+  expect(
+    send('Stop', {
+      conversationId: 'coord-ooo',
+      fullyIdle: true,
+      terminationReason: 'TERMINAL_CUSTOM_HOOK'
+    })
+  ).toMatchObject({ state: 'working', mainAgent: { state: 'done' } })
+
+  // Child turn: delayed PreToolUse after an idle Stop must not reopen the finished child or clear helpersIdleAt;
+  // genuine new work is admitted on the next child PreInvocation.
+  const childPane = 'tab-child-ooo:11111111-1111-4111-8111-111111111111'
+  normalizeAntigravityEvent(state, 'PreInvocation', '', childPane, {
+    conversationId: 'root-child-ooo'
+  })
+  normalizeAntigravityEvent(state, 'PreToolUse', '', childPane, {
+    conversationId: 'root-child-ooo',
+    toolCall: { name: 'swarm', args: { action: 'add' } }
+  })
+  normalizeAntigravityEvent(state, 'PreInvocation', '', childPane, {
+    conversationId: 'worker-ooo',
+    parentConversationId: 'root-child-ooo'
+  })
+  normalizeAntigravityEvent(state, 'PostToolUse', '', childPane, {
+    conversationId: 'worker-ooo',
+    parentConversationId: 'root-child-ooo',
+    toolCall: { name: 'swarm_wait', args: { since: -1 } },
+    error: 'invalid since value'
+  })
+  normalizeAntigravityEvent(state, 'Stop', '', childPane, {
+    conversationId: 'worker-ooo',
+    parentConversationId: 'root-child-ooo',
+    fullyIdle: true,
+    terminationReason: 'NO_TOOL_CALL'
+  })
+  const idleAfterChildStop = state.antigravityChildWorkByPaneKey.get(childPane)?.helpersIdleAt
+  expect(idleAfterChildStop).toEqual(expect.any(Number))
+  normalizeAntigravityEvent(state, 'PreToolUse', '', childPane, {
+    conversationId: 'worker-ooo',
+    parentConversationId: 'root-child-ooo',
+    toolCall: { name: 'swarm_wait', args: { since: -1 } }
+  })
+  expect(state.antigravityChildWorkByPaneKey.get(childPane)?.helpersIdleAt).toBe(idleAfterChildStop)
+  expect(state.antigravityChildWorkByPaneKey.get(childPane)?.openSubagents?.size ?? 0).toBe(0)
+
+  // Next child PreInvocation clears completion state and admits genuine new work.
+  normalizeAntigravityEvent(state, 'PreInvocation', '', childPane, {
+    conversationId: 'worker-ooo',
+    parentConversationId: 'root-child-ooo'
+  })
+  expect(state.antigravityChildWorkByPaneKey.get(childPane)?.helpersIdleAt).toBeUndefined()
+  expect(state.antigravityChildWorkByPaneKey.get(childPane)?.openSubagents?.has('worker-ooo')).toBe(
+    true
+  )
+
+  // Out-of-order run_command PostToolUse before PreToolUse does not leave a stale open command.
+  const cmdPane = 'tab-cmd-ooo:11111111-1111-4111-8111-111111111111'
+  normalizeAntigravityEvent(state, 'PostToolUse', '', cmdPane, {
+    conversationId: 'root-cmd-ooo',
+    stepIdx: 4,
+    toolCall: { name: 'run_command', args: { CommandLine: 'echo hi' } }
+  })
+  normalizeAntigravityEvent(state, 'PreToolUse', '', cmdPane, {
+    conversationId: 'root-cmd-ooo',
+    stepIdx: 4,
+    toolCall: { name: 'run_command', args: { CommandLine: 'echo hi' } }
+  })
+  expect(state.antigravityChildWorkByPaneKey.get(cmdPane)?.commands?.size ?? 0).toBe(0)
+})

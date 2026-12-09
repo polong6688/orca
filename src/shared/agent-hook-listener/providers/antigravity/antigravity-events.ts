@@ -14,6 +14,10 @@ import {
   antigravityTranscriptReadsPrefetched,
   prefetchedAntigravityUserPrompt
 } from './antigravity-transcript-prefetch-scope'
+import {
+  antigravityChildSwarmWait,
+  recordAntigravitySwarmWaitToolEvent
+} from './antigravity-swarm-wait'
 import { readAntigravityToolCall } from './antigravity-tool-fields'
 import {
   ANTIGRAVITY_TUI_CONVERSATION_EVENT,
@@ -51,12 +55,20 @@ function trackAntigravityBackgroundCommand(
   }
   const key = `${conversationId}:${stepIdx}`
   if (eventName === 'PostToolUse') {
-    state.antigravityChildWorkByPaneKey.get(paneKey)?.commands?.delete(key)
+    const work = state.antigravityChildWorkByPaneKey.get(paneKey)
+    if (work?.commands?.delete(key)) {
+      return
+    }
+    const target = antigravityChildWork(state, paneKey)
+    target.completedCommands = (target.completedCommands ?? new Set()).add(key)
     return
   }
   const args =
     typeof toolInputSource === 'object' && toolInputSource !== null ? toolInputSource : {}
   if ('IsDaemon' in args && args.IsDaemon === true) {
+    return
+  }
+  if (state.antigravityChildWorkByPaneKey.get(paneKey)?.completedCommands?.delete(key)) {
     return
   }
   const work = antigravityChildWork(state, paneKey)
@@ -117,35 +129,39 @@ export function normalizeAntigravityEvent(
   ) {
     if (conversationId) {
       const work = antigravityChildWork(state, paneKey)
+      if (eventName === 'PreInvocation') {
+        work.completedSubagents?.delete(conversationId)
+        work.swarmWaitChildren?.delete(conversationId)
+      } else if (eventName !== 'Stop' && work.completedSubagents?.has(conversationId)) {
+        // Ignore delayed detached tool hooks after an idle child Stop so they cannot reopen the child or clear helpersIdleAt.
+        return null
+      }
       if (lastStatus?.payload.state !== 'done') {
         recoverAntigravityChildSubagentParent(work, hookPayload, knownRootId)
       }
       const open = (work.openSubagents ??= new Set())
       const childToolName = readAntigravityToolCall(hookPayload).toolName
-      if (eventName === 'PreInvocation') {
-        work.swarmWaitParkedChildren?.delete(conversationId)
-      } else if (isAntigravitySwarmWaitTool(childToolName)) {
-        if (eventName === 'PreToolUse') {
-          ;(work.swarmWaitParkedChildren ??= new Set()).add(conversationId)
-        } else if (eventName === 'PostToolUse') {
-          if (readFirstString(hookPayload, ['error'])) {
-            work.swarmWaitParkedChildren?.delete(conversationId)
-          } else {
-            ;(work.swarmWaitParkedChildren ??= new Set()).add(conversationId)
-          }
-        }
+      if (eventName !== 'PreInvocation' && isAntigravitySwarmWaitTool(childToolName)) {
+        recordAntigravitySwarmWaitToolEvent(
+          antigravityChildSwarmWait(work, conversationId),
+          eventName,
+          hookPayload
+        )
       }
       if (eventName === 'Stop' && !isAntigravityStopStillBusy(hookPayload)) {
         open.delete(conversationId)
+        ;(work.completedSubagents ??= new Set()).add(conversationId)
+        const childSwarmWait = work.swarmWaitChildren?.get(conversationId)
+        work.swarmWaitChildren?.delete(conversationId)
         const childParkedBySwarmWait =
-          work.swarmWaitParkedChildren?.delete(conversationId) === true &&
+          childSwarmWait?.parked === true &&
           !isAntigravityStopFailed(hookPayload) &&
           !isAntigravityStopCanceled(hookPayload)
         // A parked child or parked coordinator is waiting on the board, not ending the run; opening
         // helpersIdleAt here would let OSC 7501 done settle the coordinator after the grace.
         if (
           !childParkedBySwarmWait &&
-          work.swarmWaitParked !== true &&
+          work.swarmWait?.parked !== true &&
           open.size === 0 &&
           (work.commands?.size ?? 0) === 0
         ) {
@@ -168,8 +184,10 @@ export function normalizeAntigravityEvent(
     delete existingWork.subagentParent
     delete existingWork.subagentParentProvisional
     delete existingWork.openSubagents
-    delete existingWork.swarmWaitParked
-    delete existingWork.swarmWaitParkedChildren
+    delete existingWork.completedSubagents
+    delete existingWork.completedCommands
+    delete existingWork.swarmWait
+    delete existingWork.swarmWaitChildren
   }
   // Recover helper ownership across restarts when the restored row was held open by subagents.
   if (
@@ -190,7 +208,7 @@ export function normalizeAntigravityEvent(
     pendingHelpersIdle &&
     !(
       eventName === 'Stop' &&
-      (isAntigravityStopStillBusy(hookPayload) || pendingHelpersIdle.swarmWaitParked === true)
+      (isAntigravityStopStillBusy(hookPayload) || pendingHelpersIdle.swarmWait?.parked === true)
     )
   ) {
     delete pendingHelpersIdle.helpersIdleAt
@@ -198,7 +216,7 @@ export function normalizeAntigravityEvent(
   if (eventName === 'PreInvocation') {
     state.antigravityCompletedTranscriptByPaneKey.delete(paneKey)
     if (pendingHelpersIdle) {
-      delete pendingHelpersIdle.swarmWaitParked
+      delete pendingHelpersIdle.swarmWait
     }
   } else if (
     transcriptPath &&
@@ -220,17 +238,12 @@ export function normalizeAntigravityEvent(
     delete work.subagentParentProvisional
   }
   if (isAntigravitySwarmWaitTool(toolName)) {
-    if (eventName === 'PreToolUse') {
-      antigravityChildWork(state, paneKey).swarmWaitParked = true
-    } else if (eventName === 'PostToolUse') {
-      const work = antigravityChildWork(state, paneKey)
-      // A failed or invalid swarm_wait lets the turn continue instead of parking on Stop.
-      if (readFirstString(hookPayload, ['error'])) {
-        delete work.swarmWaitParked
-      } else {
-        work.swarmWaitParked = true
-      }
-    }
+    const work = antigravityChildWork(state, paneKey)
+    recordAntigravitySwarmWaitToolEvent(
+      (work.swarmWait ??= { parked: false }),
+      eventName,
+      hookPayload
+    )
   }
   trackAntigravityBackgroundCommand(state, paneKey, eventName, conversationId, hookPayload)
 
@@ -241,7 +254,7 @@ export function normalizeAntigravityEvent(
   // it can report fullyIdle=true even though the swarm is not finished.
   const stopParkedBySwarmWait =
     eventName === 'Stop' &&
-    childWork?.swarmWaitParked === true &&
+    childWork?.swarmWait?.parked === true &&
     !stopFailed &&
     !isAntigravityStopCanceled(hookPayload)
   const stopContinuesRun = stopStillBusy || stopParkedBySwarmWait
