@@ -50,7 +50,13 @@ export function useBotTranscriptReaderAnchor({
     }
     const observer = new ResizeObserver(() => {
       const held = anchor.current
-      if (held && held.node.isConnected && !readerAtEnd()) {
+      // Hidden nodes (display: none) stay connected with an empty rect at top=0.
+      if (
+        held &&
+        held.node.isConnected &&
+        held.node.getClientRects().length > 0 &&
+        !readerAtEnd()
+      ) {
         const moved = held.node.getBoundingClientRect().top - held.top
         if (moved !== 0) {
           scrollTo(scroller.scrollTop + moved)

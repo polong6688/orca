@@ -29,6 +29,8 @@ import {
   BotItemOwnFaceProvider
 } from './BotItemActivityCard'
 import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItemEventCard'
+import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
+import { botItemQuotedLine } from '../../../../../shared/bots/bot-item-question-answers'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
 import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
@@ -131,8 +133,9 @@ function WorkerFinishBody({ entry }: { entry: WorkerEntry }): React.JSX.Element 
   )
 }
 
-// Guessed heights of rows not drawn yet: a clamped comment, a one-line row, an event's card.
-const COMMENT_HEIGHT = 150
+// Guessed heights of rows not drawn yet: a one-line comment (self-damping so drawing never cascades),
+// a one-line row, an event's card.
+const COMMENT_HEIGHT = 84
 const LINE_HEIGHT = 28
 const EVENT_HEIGHT = 64
 // A card's fill over the rail, inside its margins.
@@ -277,8 +280,9 @@ export function BotItemActivityList({
         {pending?.shown.map((sending) => {
           const { event, failed, intent } = sending
           const shown = intent && quickReplies?.sent?.get(intent.askId)
-          const ask = intent
-            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
+          const askEventId = intent?.askId ?? sending.questionId ?? sending.origin
+          const ask = askEventId
+            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === askEventId)
             : undefined
           const onLines =
             intent &&
@@ -293,12 +297,35 @@ export function BotItemActivityList({
                     (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
             )
           const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
+          const quoted = intent
+            ? botItemQuotedLine(
+                intent.shape,
+                event,
+                intent.answers.flatMap((words, index) => (words ? [index] : []))
+              )
+            : undefined
+          const replyRaw = intent
+            ? quoted !== undefined
+              ? intent.shape.decisions[quoted]?.question
+              : undefined
+            : ask?.kind === 'comment' && typeof ask.event.data.text === 'string'
+              ? ask.event.data.text
+              : undefined
+          const replyText =
+            beside === null && !sending.plain && replyRaw ? botItemQuestionLine(replyRaw) : ''
+          const replyTo =
+            askEventId && replyText ? { eventId: askEventId, text: replyText } : undefined
           return (
             <BotItemCommentCard
               key={event.id}
               bot={bot}
               item={item}
-              entry={beside === null ? { event } : { event, beside }}
+              entry={{
+                event,
+                ...(beside !== null ? { beside } : {}),
+                ...(replyTo ? { replyTo } : {})
+              }}
+              onJump={ask ? jump : undefined}
               failed={
                 failed
                   ? {
