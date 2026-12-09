@@ -80,6 +80,10 @@ export function resolveConsent(settings: GlobalSettings): ConsentState {
     return envOverride
   }
 
+  if (settings.privacyModeEnabled === true) {
+    return { effective: 'disabled', reason: 'privacy_mode' }
+  }
+
   const t = settings.telemetry
   // Missing migrated settings fail closed to pending banner rather than silently enabling transmission.
   if (!t) {
