@@ -1,7 +1,6 @@
 import { Platform } from 'react-native'
 import { DEVICE_KEY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { readActiveHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { migratePairedHostDeviceKey } from './mobile-device-key-registration'
 
 function readCapabilitiesFromStatus(result: unknown): string[] | undefined {
@@ -13,17 +12,10 @@ function readCapabilitiesFromStatus(result: unknown): string[] | undefined {
     : undefined
 }
 
-/** Silently registers an Ed25519 key for an already-paired host after a bearer v2 connect; next reconnect switches to key auth. */
+/** Register a paired phone's key, or refresh its generic label on hosts that support it. */
 export function watchHostDeviceKeyMigration(
   hostId: string,
-  client: Pick<
-    RpcClient,
-    | 'getState'
-    | 'onStateChange'
-    | 'sendRequest'
-    | 'getTranscriptHashB64'
-    | 'isDeviceKeyAuthenticated'
-  >
+  client: Pick<RpcClient, 'getState' | 'onStateChange' | 'sendRequest' | 'getTranscriptHashB64'>
 ): () => void {
   if (Platform.OS === 'web') {
     return () => {}
@@ -31,32 +23,30 @@ export function watchHostDeviceKeyMigration(
   let stopped = false
   let inFlight = false
   let settled = false
+  let reconnectPending = false
 
   const maybeMigrate = async (): Promise<void> => {
-    if (stopped || inFlight || settled) {
+    if (stopped || settled) {
       return
     }
-    if (client.getState() !== 'connected' || client.isDeviceKeyAuthenticated?.()) {
+    if (inFlight) {
+      reconnectPending = true
+      return
+    }
+    if (client.getState() !== 'connected') {
       return
     }
     if (!client.getTranscriptHashB64?.()) {
       return
     }
     inFlight = true
+    reconnectPending = false
     try {
-      const existing = await readActiveHostDeviceKey(hostId)
-      if (stopped) {
-        return
-      }
-      if (existing) {
-        settled = true
-        return
-      }
       const status = await client.sendRequest('status.get', undefined, {
         timeoutMs: 8_000,
         failWhenDisconnected: true
       })
-      if (stopped || !status.ok) {
+      if (stopped || reconnectPending || !status.ok) {
         return
       }
       const capabilities = readCapabilitiesFromStatus(status.result)
@@ -66,8 +56,9 @@ export function watchHostDeviceKeyMigration(
         capabilities
       })
       if (
-        registered ||
-        (capabilities !== undefined && !capabilities.includes(DEVICE_KEY_RUNTIME_CAPABILITY))
+        !reconnectPending &&
+        (registered ||
+          (capabilities !== undefined && !capabilities.includes(DEVICE_KEY_RUNTIME_CAPABILITY)))
       ) {
         // Settle once registered or host explicitly lacks capability; keep transient registration failures retryable.
         settled = true
@@ -76,6 +67,9 @@ export function watchHostDeviceKeyMigration(
       // Transient transport error: leave unsettled so a later connect can retry cleanly.
     } finally {
       inFlight = false
+      if (reconnectPending) {
+        void maybeMigrate()
+      }
     }
   }
 
