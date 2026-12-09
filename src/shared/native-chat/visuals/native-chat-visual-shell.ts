@@ -2,6 +2,7 @@
 
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
+import * as openImage from './native-chat-visual-open-image'
 
 export {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
@@ -74,8 +75,6 @@ function visualBaseCss(fitFrame: boolean): string {
   return `html{background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5${scrollbars}body{margin:0}code,pre,kbd,samp{font-family:var(--font-mono)}`
 }
 
-const BASE_CSS = visualBaseCss(true)
-
 /** Ordinary file guests share appearance, while retaining their scrolling and navigation. */
 export function nativeChatVisualGuestTheme(
   theme: NativeChatVisualTheme
@@ -137,6 +136,7 @@ document.addEventListener('click', function (event) {
   try { url = new URL(href, document.baseURI) } catch (_) { return }
   if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
 }, true)
+${openImage.NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT}
 document.addEventListener('submit', function (event) { event.preventDefault() }, true)
 // Only the host window may restyle the visual, or ask whether this document still runs the shell.
 var themeStyle = document.getElementById('orca-visual-theme')
@@ -233,6 +233,7 @@ export function buildNativeChatVisualDocument(args: {
     ? NATIVE_CHAT_VISUAL_CSP
     : nativeChatVisualIsolatedCsp(scriptNonce ?? undefined)
   const scriptOpen = scriptNonce ? `<script nonce="${scriptNonce}">` : '<script>'
+  // Only the fitted chat frame runs the shell that opens a clicked image.
   return `<!doctype html>
 <html class="${scheme}">
 <head>
@@ -241,7 +242,7 @@ ${INERT_BASE}
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
-<style>${BASE_CSS}</style>
+<style>${visualBaseCss(true)}${openImage.NATIVE_CHAT_VISUAL_OPEN_IMAGE_CSS}</style>
 ${scriptOpen}${bootstrapScript(args.channel)}</script>
 </head>
 ${args.html}`
