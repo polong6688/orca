@@ -24,7 +24,7 @@ import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/d
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-panel'
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
-import { UsageBar } from './usage-meter'
+import { getUsagePacePercentage, UsageBar } from './usage-meter'
 import { UsageErrorAlert, getUsageChipDescription } from './UsageErrorAlert'
 import {
   getProviderUsageStatusLabel,
@@ -50,13 +50,22 @@ const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
 
 function MiniBar({
   usedPct,
-  display
+  display,
+  pacePercent
 }: {
   usedPct: number
   display: UsagePercentageDisplay
+  pacePercent?: number | null
 }): React.JSX.Element {
   // Why plain: usage is colored only inside a provider's details card, never in the status bar.
-  return <UsageBar usedPercent={usedPct} display={display} className="h-[6px] w-[48px] shrink-0" />
+  return (
+    <UsageBar
+      usedPercent={usedPct}
+      display={display}
+      pacePercent={pacePercent}
+      className="h-[6px] w-[48px] shrink-0"
+    />
+  )
 }
 
 function WindowLabel({
@@ -267,6 +276,7 @@ export function ProviderSegment({
   const t = useTranslate()
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStore((state) => state.statusBarUsageFormat)
+  const showPace = useAppStore((state) => state.showUsagePaceMarker)
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
   const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
@@ -280,6 +290,8 @@ export function ProviderSegment({
   const sections = getStatusBarUsageSections(p, mode, t)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
   const showLabels = mode === 'verbose' || !compact
+  const miniBarWindow =
+    !template && mode === 'verbose' && !compact ? (tightest?.window ?? null) : null
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
     !countdownActive
@@ -287,9 +299,12 @@ export function ProviderSegment({
       : template && p
         ? getUsageFormatResetTimestamps(p)
         : mode === 'verbose'
-          ? groupedBuckets
-              .filter((bucket) => clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT)
-              .map((bucket) => bucket.resetsAt)
+          ? [
+              ...groupedBuckets
+                .filter((bucket) => clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT)
+                .map((bucket) => bucket.resetsAt),
+              ...(showPace && miniBarWindow ? [miniBarWindow.resetsAt] : [])
+            ]
           : []
   )
 
@@ -373,8 +388,12 @@ export function ProviderSegment({
   return (
     <span className={chipClass} title={compactTitle}>
       <ProviderIcon provider={provider} size={12} />
-      {!template && mode === 'verbose' && tightest && !compact ? (
-        <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
+      {miniBarWindow ? (
+        <MiniBar
+          usedPct={clampUsedPercent(miniBarWindow.usedPercent)}
+          display={display}
+          pacePercent={getUsagePacePercentage(miniBarWindow, display, now)}
+        />
       ) : null}
       {template ? (
         <CustomUsageText template={template} limits={p} display={display} now={now} />
