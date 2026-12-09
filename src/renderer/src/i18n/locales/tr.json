@@ -19343,6 +19343,7 @@
             "appearanceMatchOrca": "Orca ile eşleştir",
             "appearanceLight": "Açık",
             "appearanceDark": "Koyu",
+            "fitWidth": "Genişliğe sığdır",
             "zoomPercent": "Yakınlaştırma %{{value0}}"
           },
           "GrabConfirmationSheet": {
