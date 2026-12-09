@@ -35,7 +35,7 @@ import {
 } from '../operations/structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from '../operations/structured-agent-session-provider-switch-commit'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
@@ -99,10 +99,7 @@ export async function admitStructuredAgentSessionSend(
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   let targetSelection = params.targetSelection
-  if (
-    targetSelection &&
-    !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
-  ) {
+  if (targetSelection && !isProviderSwitchAllowedForRecord(context.deps, record)) {
     ctx.logger.warn('dropping send target selection while provider switching is disabled', {
       scope: 'send-target-selection',
       sessionId: ctx.sessionId,

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: the sweep's deps are wired in one place so the account-switch and bot-fallback runners share one host and delivery. */
 import { isDeepStrictEqual } from 'node:util'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -26,6 +27,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
+import { createBotUsageLimitFallbackRunner } from '../../../bots/bot-usage-limit-fallback'
 import {
   createAccountSwitchVerdicts,
   eligibleAccountSwitchCut,
@@ -234,7 +236,7 @@ function createAccountSwitchController(
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'>,
+  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation' | 'switchChatProvider'>,
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
     'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
@@ -266,6 +268,7 @@ export function start(
       readLoadedSweepCut,
       delivery.reobserveTurnEnd
     ),
+    botFallback: createBotUsageLimitFallbackRunner(context, host, delivery),
     now: context.now
   })
   limit.start()

@@ -14,6 +14,7 @@ import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capac
 import { BotTakeOverSchema } from '../bots/bot-take-over'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
+import { normalizeBotFallbackAgents } from '../bots/bot-fallback'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
@@ -100,7 +101,9 @@ export const BotChats = lazyZodSchema(() =>
     botId: OptionalString,
     callerSessionId: OptionalString,
     /** Closed chats (earlier Home Chats) too. */
-    all: OptionalBoolean
+    all: OptionalBoolean,
+    /** Only the chats idle at least this long (milliseconds), longest idle first. */
+    idleSinceMs: z.number().int().nonnegative().optional()
   })
 )
 
@@ -123,6 +126,33 @@ export const BotChatOpen = lazyZodSchema(() =>
     chatId: requiredString('Missing chat id'),
     /** Make it the active tab; otherwise the tab is shown without taking focus. */
     focus: OptionalBoolean
+  })
+)
+
+/** Switch an existing bot chat's agent (and optional model/effort/options) immediately when idle. */
+export const BotChatSetAgent = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatId: requiredString('Missing chat id'),
+    agent: z.enum(BOT_AGENTS),
+    model: OptionalString,
+    effort: OptionalString,
+    options: z.record(z.string().min(1).max(64), z.string().min(1).max(512)).optional()
+  })
+)
+
+/** Propose changing a bot's default agent (for new chats) via an owner-confirmation card in chat. */
+export const BotAgentSetOffer = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    bot: OptionalString,
+    callerSessionId: requiredString("Run this from a bot's chat."),
+    agent: z.enum(BOT_AGENTS),
+    model: OptionalString,
+    effort: OptionalString
   })
 )
 
@@ -207,6 +237,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    fallbackAgents,
     projectId,
     removeMember,
     removeMembers,
@@ -217,6 +248,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    chatIdleStopMinutes,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
@@ -234,6 +266,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     (updates.avatarColor !== undefined || updates.avatarOutfit !== undefined)
   ) {
     next.avatar = bot.generatedOverMascot
+  }
+  if (chatIdleStopMinutes === null) {
+    delete next.chatIdleStopMinutes
+  } else if (chatIdleStopMinutes !== undefined) {
+    next.chatIdleStopMinutes = chatIdleStopMinutes
   }
   if (offerAnswer) {
     next.offerAnswers = withBotOfferAnswer(bot.offerAnswers, offerAnswer)
@@ -295,6 +332,20 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (fallbackAgents === null) {
+    delete next.fallbackAgents
+  } else if (
+    fallbackAgents !== undefined ||
+    (rest.agent !== undefined && rest.agent !== bot.agent)
+  ) {
+    const rawFallbacks = fallbackAgents !== undefined ? fallbackAgents : next.fallbackAgents
+    const normalized = normalizeBotFallbackAgents(rawFallbacks, next.agent)
+    if (normalized.length === 0) {
+      delete next.fallbackAgents
+    } else {
+      next.fallbackAgents = normalized
+    }
   }
   return next
 }
