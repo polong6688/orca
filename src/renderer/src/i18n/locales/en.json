@@ -6170,6 +6170,7 @@
             "2b10412cfc": "Creating..."
           },
           "TerminalContextMenu": {
+            "previewInlineImage": "Preview inline image",
             "b4cdd9314e": "Clear Screen",
             "resetTerminal": "Reset Terminal",
             "8c17d6786d": "Close Pane",
@@ -24906,6 +24907,11 @@
       }
     },
     "terminalPane": {
+      "inlineImagePreview": {
+        "title": "Terminal image",
+        "preparing": "Preparing image…",
+        "unavailable": "Image preview unavailable"
+      },
       "TerminalContextMenu": {
         "copySessionId": "Copy Session ID",
         "copySessionIdSuccess": "Session ID copied",
