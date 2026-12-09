@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -131,8 +132,6 @@ export class PiRpcDialogCallbacks {
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
   }
 
-  private notifySeq = 0
-
   /** `/mcp` and command confirmations arrive here because Pi's TUI menu has no RPC surface. */
   private publishNotify(frame: JsonlRpcRecord): void {
     const text = typeof frame.message === 'string' ? frame.message.trim() : ''
@@ -141,11 +140,11 @@ export class PiRpcDialogCallbacks {
     }
     const tone =
       frame.notifyType === 'warning' || frame.notifyType === 'error' ? frame.notifyType : 'info'
-    this.notifySeq += 1
     this.lane.apply([
       {
         type: 'item.close',
-        item: `pi-notify:${this.lane.openTurnId ?? 'session'}:${this.notifySeq}`,
+        // Why unique: a reacquired session keeps its epoch and must not revise earlier notices.
+        item: `pi-notify:${randomUUID()}`,
         body: { kind: 'status', tone, text }
       }
     ])
