@@ -26230,6 +26230,9 @@
         "sentNotesStillListed": "Заметки отправлены, но остались в списке.",
         "removeSentNotes": "Убрать"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Плавающая панель рабочего пространства"
     }
   },
   "dashboardPopout": {

@@ -25958,6 +25958,9 @@
         "sentNotesStillListed": "Notas enviadas, mas ainda estão na lista.",
         "removeSentNotes": "Remover"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Painel flutuante do workspace"
     }
   },
   "csv": {

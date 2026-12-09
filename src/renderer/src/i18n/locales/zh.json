@@ -23757,6 +23757,9 @@
         "sentNotesStillListed": "备注已发送，但仍在列表中。",
         "removeSentNotes": "移除"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "工作区浮动面板"
     }
   },
   "dashboardPopout": {

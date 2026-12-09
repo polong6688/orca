@@ -24010,6 +24010,9 @@
         "sentNotesStillListed": "메모를 보냈지만 목록에 남아 있습니다.",
         "removeSentNotes": "제거"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "워크스페이스 플로팅 패널"
     }
   },
   "dashboardPopout": {

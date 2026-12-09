@@ -24427,6 +24427,9 @@
         "sentNotesStillListed": "Notas enviadas, pero siguen en la lista.",
         "removeSentNotes": "Quitar"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Panel flotante del workspace"
     }
   },
   "dashboardPopout": {

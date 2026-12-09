@@ -25975,6 +25975,9 @@
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
       "statusUnavailable": "Unavailable"
+    },
+    "worktreeFloatingPanel": {
+      "label": "Workspace floating panel"
     }
   },
   "dashboardPopout": {

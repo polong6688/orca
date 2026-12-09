@@ -23716,6 +23716,9 @@
         "sentNotesStillListed": "メモを送信しましたが、リストに残っています。",
         "removeSentNotes": "削除"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "ワークスペースのフローティングパネル"
     }
   },
   "dashboardPopout": {

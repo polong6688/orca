@@ -24789,6 +24789,9 @@
         "sentNotesStillListed": "Notlar gönderildi ama hâlâ listede.",
         "removeSentNotes": "Kaldır"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Çalışma alanı yüzen paneli"
     }
   },
   "dashboardPopout": {

@@ -24403,6 +24403,9 @@
         "sentNotesStillListed": "備註已傳送，但仍在清單中。",
         "removeSentNotes": "移除"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "工作區浮動面板"
     }
   },
   "dashboardPopout": {
