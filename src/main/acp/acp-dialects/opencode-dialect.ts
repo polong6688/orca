@@ -13,6 +13,7 @@ import type {
 } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
 import { OPENCODE_CHILD_SESSION_CAPABILITY, openCodeChildUpdate } from './opencode-child-sessions'
+import { openCodeGoalNotification } from './opencode-goal-updates'
 
 // Normalize rawOutput.metadata to the shared stdout/exitCode fields.
 const commandRawOutputSchema = lazyZodSchema(() =>
@@ -217,7 +218,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   interactionModes: { default: 'build', plan: 'plan' },
   linksFileMentions: true,
   normalizeToolUpdate,
-  notification: openCodeChildUpdate,
+  notification: (method, params) =>
+    openCodeChildUpdate(method, params) ?? openCodeGoalNotification(method, params),
   promptFailure,
   providerRetry,
   sessionInOtherFolder
