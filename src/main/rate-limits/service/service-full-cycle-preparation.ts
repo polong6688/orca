@@ -125,6 +125,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const codexDisabled = isBlocked('codex')
     const opencodeSkipped =
       opencodeBlockedBeforeProbe || opencodeMissingCredential || isBlocked('opencode-go')
+    const kimiDisabled = isBlocked('kimi')
     const miniMaxDisabled = isBlocked('minimax')
     const grokDisabled = isBlocked('grok')
     const grokAuthReadResult = grokDisabled ? null : readGrokAuthSession()
@@ -182,6 +183,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         opencodeSkipped,
         opencodeMissingCredential,
         opencodeConfigChanged,
+        kimiDisabled,
         miniMaxDisabled,
         miniMaxConfigChanged,
         grokDisabled,
@@ -248,7 +250,8 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
           openCodeGoConfig.apiKeyError !== null ||
           openCodeGoConfig.apiKeyReadSkipped
       },
-      fetchKimi: () => this.fetchKimiWithResolvedHome(),
+      kimiDisabled,
+      fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
       miniMaxDisabled,
       miniMaxConfigResult,
       grokDisabled,
@@ -289,6 +292,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       opencodeConfigChanged,
       opencodeGeneration,
       opencodeSkipped,
+      kimiDisabled,
       miniMaxConfigChanged,
       miniMaxGeneration,
       miniMaxDisabled,

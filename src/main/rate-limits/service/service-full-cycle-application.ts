@@ -76,6 +76,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       opencodeConfigChanged,
       opencodeGeneration,
       opencodeSkipped,
+      kimiDisabled,
       miniMaxConfigChanged,
       miniMaxGeneration,
       miniMaxDisabled,
@@ -148,9 +149,19 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       !opencodeSkipped &&
       isCurrent('opencode-go') &&
       opencodeGeneration === this.opencodeFetchGeneration
+    const shouldApplyKimi = !kimiDisabled && isCurrent('kimi')
     const shouldApplyMiniMax =
       !miniMaxDisabled && isCurrent('minimax') && miniMaxGeneration === this.minimaxFetchGeneration
 
+    const trackIf = (
+      apply: boolean,
+      provider: GatedUsageProvider,
+      reading: ProviderRateLimits
+    ): void => {
+      if (apply) {
+        this.trackActiveFailureStreak(provider, reading)
+      }
+    }
     if (shouldApplyClaude) {
       this.trackActiveFailureStreak('claude', claude)
       const home = prepared.claudeAuthPreparation?.configDir
@@ -161,13 +172,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       const home = prepared.codexHomePath
       this.rememberUsageReadingAccount('codex', codexTarget, home, codexProvenance)
     }
-    if (shouldApplyOpencode) {
-      this.trackActiveFailureStreak('opencode-go', opencodeGo)
-    }
-    this.trackActiveFailureStreak('kimi', kimi)
-    if (shouldApplyMiniMax) {
-      this.trackActiveFailureStreak('minimax', miniMax)
-    }
+    trackIf(shouldApplyOpencode, 'opencode-go', opencodeGo)
+    trackIf(shouldApplyKimi, 'kimi', kimi)
+    trackIf(shouldApplyMiniMax, 'minimax', miniMax)
 
     // Both generation and provenance must match before an in-flight Codex result can publish.
     this.updateState({
@@ -185,7 +192,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           ? opencodeGo
           : this.applyStalePolicy(opencodeGo, previousState.opencodeGo)
         : this.state.opencodeGo,
-      kimi: this.applyStalePolicy(kimi, previousState.kimi),
+      kimi: shouldApplyKimi ? this.applyStalePolicy(kimi, previousState.kimi) : this.state.kimi,
       minimax: shouldApplyMiniMax
         ? miniMaxConfigChanged
           ? miniMax
@@ -240,18 +247,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       previousZcodeAccount !== undefined &&
       zcodeAccount !== undefined &&
       previousZcodeAccount === zcodeAccount
-    if (shouldApplyGrok) {
-      this.trackActiveFailureStreak('grok', grok)
-    }
-    if (shouldApplyGemini) {
-      this.trackActiveFailureStreak('gemini', gemini)
-    }
-    if (shouldApplyCursor) {
-      this.trackActiveFailureStreak('cursor', cursor)
-    }
-    if (shouldApplyZcode) {
-      this.trackActiveFailureStreak('zcode', zcode)
-    }
+    trackIf(shouldApplyGrok, 'grok', grok)
+    trackIf(shouldApplyGemini, 'gemini', gemini)
+    trackIf(shouldApplyCursor, 'cursor', cursor)
+    trackIf(shouldApplyZcode, 'zcode', zcode)
     this.updateState({
       ...this.state,
       grok: shouldApplyGrok ? this.applyStalePolicy(grok, previousState.grok) : this.state.grok,

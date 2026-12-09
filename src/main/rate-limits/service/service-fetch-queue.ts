@@ -5,6 +5,31 @@ import { MIN_REFETCH_MS } from './service-types'
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
+  private kimiOnlyFetchQueued = false
+
+  protected clearQueuedKimiFetch(): void {
+    this.kimiOnlyFetchQueued = false
+  }
+
+  protected override clearSharedQueuedFetches(): void {
+    super.clearSharedQueuedFetches()
+    this.kimiOnlyFetchQueued = false
+  }
+
+  protected canRunQueuedKimiFetch(): boolean {
+    return this.isProviderUsageEnabled('kimi')
+  }
+
+  protected async fetchMissingKimiUsage(): Promise<void> {
+    if (!this.isProviderUsageEnabled('kimi')) {
+      return
+    }
+    if (this.isFetching) {
+      this.kimiOnlyFetchQueued = true
+      return
+    }
+    return this.runFetchQueue((signal) => this.runFetchKimiOnlyCycle(signal))
+  }
   protected async fetchAll(options?: { force?: boolean }): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
@@ -272,6 +297,12 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.deepseekOnlyFetchQueued) {
       this.deepseekOnlyFetchQueued = false
       return (signal) => this.runFetchDeepSeekOnlyCycle(signal, { force: true })
+    }
+    if (this.kimiOnlyFetchQueued) {
+      this.kimiOnlyFetchQueued = false
+      if (this.canRunQueuedKimiFetch()) {
+        return (signal) => this.runFetchKimiOnlyCycle(signal)
+      }
     }
     return null
   }
