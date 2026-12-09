@@ -27723,6 +27723,7 @@
       "importCookies": "Importer des cookies",
       "spaceTitle": "Espace Orca bêta",
       "dashboardTitle": "Tableau de bord des agents Orca",
+      "botDashboardTitle": "Tableau de bord des bots Orca",
       "cookieFiles": "Fichiers de cookies",
       "allFiles": "Tous les fichiers",
       "importPetBundle": "Choisir un paquet .codex-pet",
@@ -31639,6 +31640,29 @@
       "allYourLinks": "Tous vos liens",
       "alreadyUpToDate": "Le lien est déjà à jour"
     }
+  },
+  "botDashboard": {
+    "title": "Bots",
+    "open": "Tableau de bord des bots",
+    "close": "Fermer le tableau de bord des bots",
+    "lane": {
+      "needsYou": "Vous concerne",
+      "working": "En cours",
+      "waiting": "En attente"
+    },
+    "search": {
+      "placeholder": "Rechercher un bot, un ordinateur ou un groupe…",
+      "label": "Rechercher des bots"
+    },
+    "filters": {
+      "thisComputer": "Cet ordinateur",
+      "computer": "Ordinateur",
+      "group": "Groupe"
+    },
+    "settingsLabel": "Réglages du tableau de bord des bots",
+    "modeAriaLabel": "Mode d’ouverture du tableau de bord des bots",
+    "reattach": "Revenir dans la fenêtre principale",
+    "reattachTooltip": "Réafficher le tableau à côté de la barre latérale"
   },
   "plugins": {
     "blockedByTeam": "Bloqué par votre équipe.",
