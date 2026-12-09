@@ -8,6 +8,10 @@ import {
   cleanupCompanionMembersForWorktree
 } from './project-worktree-companion-cleanup'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
+import {
+  assertRealTaskFolderRoot,
+  cleanupLinkedRootEntriesAndEmptyParents
+} from './task-folder-symlink'
 
 const tempDirs: string[] = []
 
@@ -96,8 +100,10 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(apiBranch).toBe('feat/billing')
     expect(webBranch).toBe('feat/billing')
 
-    const linkedComposeStat = await fs.lstat(path.join(taskRoot, 'docker-compose.yml'))
-    expect(linkedComposeStat.isSymbolicLink()).toBe(true)
+    // stat follows links, so the same inode means the anchor file itself, symlinked or (Windows) hard-linked.
+    const linkedComposeStat = await fs.stat(path.join(taskRoot, 'docker-compose.yml'))
+    const anchorComposeStat = await fs.stat(composePath)
+    expect(linkedComposeStat.ino).toBe(anchorComposeStat.ino)
 
     // Dirty check blocks removal when a Git member has uncommitted changes.
     await fs.writeFile(path.join(apiCheckout, 'dirty.txt'), 'uncommitted\n', 'utf8')
@@ -125,6 +131,30 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     await expect(fs.lstat(taskRoot)).rejects.toThrow()
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
+  })
+
+  it('keeps a hard-linked loose entry whose anchor path became a symlink to it', async (ctx) => {
+    const anchorRoot = await createTempDir('orca-plain-anchor-')
+    const taskRoot = await createTempDir('orca-plain-task-link-')
+    const anchorFile = path.join(anchorRoot, 'AGENTS.md')
+    const taskFile = path.join(taskRoot, 'AGENTS.md')
+    await fs.writeFile(anchorFile, 'anchor\n', 'utf8')
+    await fs.link(anchorFile, taskFile)
+    await fs.rm(anchorFile)
+    const linked = await fs.symlink(taskFile, anchorFile).then(
+      () => true,
+      () => false
+    )
+    if (!linked) {
+      // Staging the anchor swap needs symlink creation, which a default Windows account refuses.
+      ctx.skip()
+      return
+    }
+
+    const identity = await assertRealTaskFolderRoot(taskRoot)
+    await cleanupLinkedRootEntriesAndEmptyParents(identity, taskRoot, ['AGENTS.md'], [], anchorRoot)
+
+    await expect(fs.lstat(taskFile)).resolves.toBeTruthy()
   })
 
   it('preserves a companion branch pushed to its own upstream when not merged into base', async () => {
