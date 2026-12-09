@@ -165,6 +165,8 @@ export function beginDesktopCoreShutdown(
           killWslChannelsInCloseGrace()
         )
       : Promise.resolve()
+  core.unsubscribePullRequestStats?.()
+  core.unsubscribePullRequestStats = null
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
   // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
