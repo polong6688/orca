@@ -77,4 +77,53 @@ describe('automations edit --bot', () => {
       })
     ])
   })
+
+  it('fences a results-to edit that resends the bot it read', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const sent: unknown[] = []
+    vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+      if (method === 'automation.show') {
+        return {
+          id: 'request',
+          ok: true,
+          result: {
+            automation: {
+              id: 'auto-1',
+              workspaceMode: 'existing',
+              bot: { botId: 'bot-a', runsIn: 'new', resultsTo: 'chat' }
+            }
+          },
+          _meta: { runtimeId: 'host' }
+        }
+      }
+      if (method === 'automation.update') {
+        sent.push(AutomationUpdate.parse(JSON.parse(JSON.stringify(params))))
+        return {
+          id: 'request',
+          ok: true,
+          result: { automation: { id: 'auto-1' } },
+          _meta: { runtimeId: 'host' }
+        }
+      }
+      throw new Error(`Unexpected RPC ${method}`)
+    })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await AUTOMATION_HANDLERS['automations edit']({
+      flags: parseFlags(['automations', 'edit', 'auto-1', '--results-to', 'none']),
+      client,
+      cwd: '/unused',
+      json: true
+    })
+
+    expect(sent).toEqual([
+      expect.objectContaining({
+        id: 'auto-1',
+        unchangedSince: { bot: { botId: 'bot-a', runsIn: 'new', resultsTo: 'chat' } },
+        updates: expect.objectContaining({
+          bot: { botId: 'bot-a', runsIn: 'new', resultsTo: 'none' }
+        })
+      })
+    ])
+  })
 })
