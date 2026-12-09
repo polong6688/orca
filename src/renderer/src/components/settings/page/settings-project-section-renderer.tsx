@@ -1,10 +1,15 @@
 import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  isRepoOnCatalogHost
+} from '../../../../../shared/execution-host/execution-host'
 import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtime-setting-visibility'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { RepositoryPane } from '../repository/RepositoryPane'
+import { RepositoryLocateFolderAction } from '../repository/RepositoryLocateFolderAction'
 import {
   formatProjectHeaderSummary,
   ProjectSettingsOverviewPane
@@ -13,7 +18,8 @@ import { SettingsSection } from '../section-layout/SettingsSection'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import {
   getSettingsEntryHostSelection,
-  getSettingsProjectHostRepo
+  getSettingsProjectHostRepo,
+  getSettingsProjectSelectedSetup
 } from '../navigation/settings-project-list'
 import { getSettingsGroupSectionId } from '../navigation/settings-project-tree'
 import { translate } from '@/i18n/i18n'
@@ -73,6 +79,11 @@ export function renderProjectSettingsSections(
           model.settingsProjectHostSelection,
           model.settingsProjectSetupSelection
         )
+        const selectedSetup = getSettingsProjectSelectedSetup(
+          settingsProject.setups,
+          hostSelection.hostId,
+          hostSelection.setupId
+        )
         const repo = getSettingsProjectHostRepo(
           settingsProject,
           model.repos,
@@ -103,7 +114,17 @@ export function renderProjectSettingsSections(
                 <span>{projectTitle}</span>
               </>
             }
-            description={formatProjectHeaderSummary(project, repo, t)}
+            description={
+              <>
+                {formatProjectHeaderSummary(project, repo, t)}
+                {view.isSectionMounted(repoSectionId) &&
+                isFolderRepo(repo) &&
+                isRepoOnCatalogHost(repo) &&
+                selectedSetup ? (
+                  <RepositoryLocateFolderAction repo={repo} setupId={selectedSetup.id} />
+                ) : null}
+              </>
+            }
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
             {view.isSectionMounted(repoSectionId) ? (
