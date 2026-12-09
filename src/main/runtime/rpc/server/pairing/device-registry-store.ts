@@ -6,6 +6,7 @@ import { DeviceRegistryWriter } from './device-registry-disk-merge'
 import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
+import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
@@ -56,6 +57,21 @@ export class DeviceRegistryStore {
   matchesDeviceToken(deviceId: string, token: string): boolean {
     const device = this.getDevice(deviceId)
     return device !== null && matchesDeviceToken(device, token)
+  }
+
+  setMobileDeviceNickname(deviceId: string, value: string | null): boolean {
+    this.adoptExternalEdits({ fresh: true })
+    const current = this.getDevice(deviceId)
+    if (!current || !isPairedMobileDevice(current)) {
+      return false
+    }
+    const nickname = sanitizeDeviceLabel(value, '')
+    if ((current.nickname ?? '') === nickname) {
+      return true
+    }
+    return this.replaceRow(deviceId, ({ nickname: _previous, ...device }) =>
+      nickname ? { ...device, nickname } : device
+    )
   }
 
   protected pendingOffersWithSessionTokens(offers: readonly DeviceEntry[]): TokenDeviceEntry[] {
@@ -215,7 +231,13 @@ function pairedDevicesKeyOf(devices: readonly DeviceEntry[]): string {
       .map((device) =>
         device.scope === 'runtime'
           ? device.deviceId
-          : [device.deviceId, device.name, usesLegacyE2EE(device), device.bearerRetired === true]
+          : [
+              device.deviceId,
+              device.name,
+              device.nickname,
+              usesLegacyE2EE(device),
+              device.bearerRetired === true
+            ]
       )
   )
 }
