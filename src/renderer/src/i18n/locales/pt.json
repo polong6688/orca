@@ -22041,7 +22041,8 @@
         "idle": "Ocioso",
         "unverifiable": "Sem atualização recente",
         "unconfirmed": "Não foi possível confirmar",
-        "permission": "Requer atenção"
+        "permission": "Requer atenção",
+        "approval": "Precisa de aprovação"
       },
       "issueComments": {
         "you": "Você"
