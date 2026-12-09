@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalTuiAgent } from '../workspaces/worktree-params'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { FullGitObjectId, WorktreeSelector } from './git-core-params'
+import { FullGitObjectId, OptionalRepoPath, WorktreeSelector } from './git-core-params'
 
 export * from './git-core-params'
 
@@ -78,6 +78,8 @@ export const ResolvedSourceControlAiGenerationParams = lazyZodSchema(() =>
 
 export const GitGenerateCommitMessage = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    // Why: the staged changes are read from this repository inside the worktree; absent is the worktree itself.
+    repoPath: OptionalRepoPath,
     commitMessageAi: CommitMessageAiSettings.optional(),
     sourceControlAi: SourceControlAiSettings.optional(),
     sourceControlAiResolvedParams: ResolvedSourceControlAiGenerationParams.optional(),
@@ -114,6 +116,9 @@ export const GitGeneratePullRequestFields = lazyZodSchema(() =>
 
 export const GitBulkPaths = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    // Why: the paths are relative to this repository, so a nested checkout writes through the
+    // same runtime methods as the root one. Absent names the worktree itself.
+    repoPath: OptionalRepoPath,
     filePaths: z.array(z.string().min(1, 'Missing file path'))
   })
 )
