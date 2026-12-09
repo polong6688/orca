@@ -2,8 +2,10 @@ import { normalizeAbsolutePath } from '../../file-links/file-link-path-normaliza
 import { resolveExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
 import {
+  cutBeforeParenthesizedLocation,
   hasPathSeparator,
   mergeTerminalFileLinkRanges,
+  readParenthesizedLocationLink,
   readParenthesizedTerminalPathRange,
   toParsedTerminalFileLink,
   trimGluedNonAsciiProse,
@@ -96,7 +98,10 @@ function detectLocalPathLinks(
     if (!range || !hasPathSeparator(range.text) || isInsideUriScheme(lineText, range)) {
       continue
     }
-    const link = toParsedTerminalFileLink(range)
+    const locationPath = cutBeforeParenthesizedLocation(range)
+    const link =
+      (locationPath && readParenthesizedLocationLink(lineText, locationPath)) ??
+      toParsedTerminalFileLink(range)
     if (link) {
       paths.push(link)
     }
@@ -124,7 +129,9 @@ function detectLocalPathLinks(
     const grown = growSpacedPathRanges(lineText, range, rawStart + match[0].length)
     grownWordEndIndex = grown.wordEndIndex
     for (const spacedRange of grown.ranges) {
-      const spacedLink = toParsedTerminalFileLink(spacedRange)
+      const spacedLink =
+        readParenthesizedLocationLink(lineText, spacedRange) ??
+        toParsedTerminalFileLink(spacedRange)
       if (spacedLink) {
         spacedPaths.push(spacedLink)
       }
