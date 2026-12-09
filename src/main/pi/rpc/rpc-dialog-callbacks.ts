@@ -17,7 +17,6 @@ import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
 const DECORATION = new Set([
-  'notify',
   'setStatus',
   'setWidget',
   'setTitle',
@@ -81,6 +80,10 @@ export class PiRpcDialogCallbacks {
     ) {
       return
     }
+    if (frame.method === 'notify') {
+      this.publishNotify(frame)
+      return
+    }
     if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {
       return
     }
@@ -126,6 +129,26 @@ export class PiRpcDialogCallbacks {
     this.pending.set(key, { presentation, claimed: false, bytes })
     this.pendingBytes += bytes
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
+  }
+
+  private notifySeq = 0
+
+  /** `/mcp` and command confirmations arrive here because Pi's TUI menu has no RPC surface. */
+  private publishNotify(frame: JsonlRpcRecord): void {
+    const text = typeof frame.message === 'string' ? frame.message.trim() : ''
+    if (!text || Buffer.byteLength(text) > PI_RPC_MAX_DIALOG_BYTES) {
+      return
+    }
+    const tone =
+      frame.notifyType === 'warning' || frame.notifyType === 'error' ? frame.notifyType : 'info'
+    this.notifySeq += 1
+    this.lane.apply([
+      {
+        type: 'item.close',
+        item: `pi-notify:${this.lane.openTurnId ?? 'session'}:${this.notifySeq}`,
+        body: { kind: 'status', tone, text }
+      }
+    ])
   }
 
   private refuseDialog(id: string | number): void {

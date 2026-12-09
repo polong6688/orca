@@ -44,6 +44,23 @@ function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {
 }
 
 describe('PiRpcDialogCallbacks size and count budget', () => {
+  it('surfaces notify output as a status row instead of decoration', () => {
+    const h = harness()
+    h.dialogs.receive({
+      type: 'extension_ui_request',
+      method: 'notify',
+      message: 'MCP reconnect: feishu-docs connected',
+      notifyType: 'warning'
+    })
+    h.dialogs.receive({ type: 'extension_ui_request', method: 'notify', message: '   ' })
+
+    expect(h.sent).toEqual([])
+    expect(h.transitions).toHaveLength(1)
+    expect(JSON.stringify(h.transitions[0])).toContain(
+      '"text":"MCP reconnect: feishu-docs connected"'
+    )
+    expect(JSON.stringify(h.transitions[0])).toContain('"tone":"warning"')
+  })
   it('cancels dialogs over 512 KiB (body or extra fields) live and on replay without opening them', () => {
     const oversizedBody: JsonlRpcRecord = {
       type: 'extension_ui_request',
