@@ -239,6 +239,8 @@ export const GitRemoteFileUrl = lazyZodSchema(() =>
   })
 )
 
+export const GitRemoteRepoLink = lazyZodSchema(() => WorktreeSelector)
+
 export const GitRemoteCommitUrl = lazyZodSchema(() =>
   WorktreeSelector.extend({
     sha: z
