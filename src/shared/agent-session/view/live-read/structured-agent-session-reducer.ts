@@ -71,6 +71,7 @@ export type StructuredAgentHostClock = {
 }
 
 export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
+  taskList?: AgentSessionHistoryPage['taskList']
   epoch: string | null
   cursor: AgentJournalCursor | null
   fence: number | null
@@ -124,11 +125,7 @@ export type StructuredAgentSessionAction =
     }
   | { type: 'error'; message: string; refusal?: AgentSessionRefusalReference }
   /** First subscription frame restates the roster even on cursor resume; an old host omitting it has no running children. */
-  | {
-      type: 'event'
-      event: AgentSessionSubscribeEvent
-      opensSubscription?: boolean
-    }
+  | { type: 'event'; event: AgentSessionSubscribeEvent; opensSubscription?: boolean }
   | { type: 'history-page'; page: AgentSessionHistoryPage }
   | {
       type: 'older-page'
