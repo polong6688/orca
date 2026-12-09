@@ -19,6 +19,7 @@ import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/Worktree
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
 import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
+import { OpenOnHostMenuItems } from '@/components/open-on-host/OpenOnHostMenuItems'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
   WorktreeCopySubMenu,
@@ -201,6 +202,9 @@ export function WorktreeContextMenuPopup({
                 connectionId={repo?.connectionId ?? null}
                 disabled={isDeleting}
               />
+              {repo && !folderWorkspaceId ? (
+                <OpenOnHostMenuItems repo={repo} worktree={worktree} />
+              ) : null}
               <WorktreeCopySubMenu model={model} />
               <WorktreeLineageSubMenu model={model} />
               <WorktreeProjectGroupSubMenu model={model} />
