@@ -65,6 +65,11 @@ type DesktopWindowSettings = {
   linuxTilingWindowMode?: boolean
 }
 
+type TerminalBackendSettings = {
+  /** Experimental backend for new local PTYs; existing PTYs retain their owner. */
+  terminalLocalBackend?: 'default' | 'rex'
+}
+
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
   DefaultWorktreeHostSettings &
@@ -96,6 +101,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PluginSystemSettings &
   TerminalScrollSettings &
   TerminalBoldBrightSettings &
+  TerminalBackendSettings &
   TerminalColorOverrideGlobalSettings &
   WindowMaterialSettings &
   DesktopWindowSettings &
