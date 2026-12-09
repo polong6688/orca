@@ -18,6 +18,8 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
+import { AddToGridViewMenuItem } from './AddToGridViewMenuItem'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
@@ -162,6 +164,13 @@ export function WorktreeContextMenuPopup({
           )}
           {!isMultiContext && (
             <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
+          )}
+          {!isMultiContext && (
+            <AddToGridViewMenuItem
+              worktreeId={worktree.id}
+              executionHostId={worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)}
+              disabled={isDeleting}
+            />
           )}
           {!openedFromAgentRow && (
             <>
