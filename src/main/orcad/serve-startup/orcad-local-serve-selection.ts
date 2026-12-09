@@ -32,6 +32,7 @@ import {
   type AppImageNodeRuntime
 } from '../../node-runtime/appimage-bundled-node-runtime'
 import { serveProfileHasSshTargets } from '../profile-state/serve-profile-ssh-targets'
+import { ProfileStateDatabaseOpenError } from '../../persistence/profile-state/database/profile-state-database-errors'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 const NATIVE_PREFLIGHT_TIMEOUT_MS = 30_000
@@ -40,6 +41,7 @@ export type ServeRuntimeSelectionInput = {
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   userDataPath: string
+  usesMacUpdateHandoff?: boolean
   templateDirs: readonly string[]
   hostTarget?: () => string
   materializeSlot?: typeof materializeOrcadArtifact
@@ -69,9 +71,14 @@ export async function selectServeRuntime(
     return electron(`${SERVE_RUNTIME_ENV}=${requested} is neither orcad nor electron`)
   }
   // Default to Electron for SSH targets until orcad supports them; explicit orcad selection overrides.
-  const sshReason = requested ? null : profileSshReason(input)
-  if (sshReason) {
-    return electron(sshReason)
+  const profileSelection = requested ? null : profileServeSelection(input)
+  if (profileSelection) {
+    return profileSelection
+  }
+  if (input.usesMacUpdateHandoff && !requested) {
+    return electron(
+      'packaged macOS serve stays on Electron so paired clients can still update it (orcad has no app updater)'
+    )
   }
   const target = (input.hostTarget ?? (() => nativeSlotName(detectNativeHostAbi())))()
   if (!isServerTarget(target)) {
@@ -129,14 +136,22 @@ export async function selectServeRuntime(
   }
 }
 
-function profileSshReason(input: ServeRuntimeSelectionInput): string | null {
+function profileServeSelection(input: ServeRuntimeSelectionInput): ServeRuntimeSelection | null {
   try {
     return (input.profileHasSshTargets ?? serveProfileHasSshTargets)(input.userDataPath)
-      ? 'this profile has SSH targets, which orcad cannot serve yet'
+      ? electron('this profile has SSH targets, which orcad cannot serve yet')
       : null
   } catch (error) {
+    if (
+      error instanceof ProfileStateDatabaseOpenError &&
+      error.code === 'wal-shared-memory-unavailable'
+    ) {
+      return { kind: 'blocked', reason: error.message }
+    }
     // Unknown/old-schema profiles may contain saved SSH targets; preserve Electron reachability.
-    return `could not tell whether this profile has SSH targets, which orcad cannot serve yet (${errorMessage(error)})`
+    return electron(
+      `could not tell whether this profile has SSH targets, which orcad cannot serve yet (${errorMessage(error)})`
+    )
   }
 }
 
