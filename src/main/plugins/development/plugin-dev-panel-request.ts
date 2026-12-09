@@ -3,6 +3,7 @@ import {
   PLUGIN_REQUEST_FAILED_CODE,
   PluginCliError
 } from '../../../shared/plugins/approval/plugin-cli-approval'
+import { PANEL_MESSAGE_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-bridge'
 import type { PluginErrorCode } from '../../../shared/plugins/frames/plugin-protocol'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
 import { PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
@@ -26,37 +27,30 @@ export type PluginDevRequestResult = { pluginKey: string; name: string; result: 
 /** Panel id the handler sees when `--panel` is not passed. */
 export const PLUGIN_DEV_REQUEST_PANEL_ID = 'orca-cli'
 
-const LOGS_HINT =
-  'Worker errors appear in `orca plugin logs <plugin-key>` and `orca plugin dev watch`.'
-
-function requestNextStep(code: PluginErrorCode, name: string): string {
+function requestNextStep(code: PluginErrorCode, name: string, dev: boolean): string {
+  const logs = dev
+    ? 'Worker errors appear in `orca plugin logs <plugin-key>` and `orca plugin dev watch`.'
+    : 'Worker errors appear in `orca plugin logs <plugin-key>`.'
   if (code === 'unknown_method') {
-    return `Register it in the worker with orca.panels.handle('${name}', …); a save restarts the worker with the new handlers.`
+    const reload = dev ? '; a save restarts the worker with the new handlers' : ''
+    return `Register it in the worker with orca.panels.handle('${name}', …)${reload}.`
   }
   if (code === 'timeout') {
-    return 'The handler did not answer in time; pass a larger --timeout-ms (at most 120000) or make it answer sooner.'
+    return 'The handler did not answer in time but may still finish, so check what it does before retrying; pass a larger --timeout-ms (at most 120000) or make it answer sooner.'
   }
   if (code === 'unavailable') {
-    return `The worker did not start or stopped. ${LOGS_HINT}`
+    return `The worker did not start or stopped. ${logs}`
   }
-  return code === 'too_large' ? 'Answer with less than 1 MiB of JSON.' : LOGS_HINT
+  return code === 'too_large' ? 'Answer with less than 1 MiB of JSON.' : logs
 }
 
-/** `orca plugin dev request`: one `plugin.request` through the real panel → worker bridge. */
-export async function requestPluginDevPanelHandler(input: {
-  service: PluginDevRequestService
+async function devPluginKey(
+  service: PluginDevRequestService,
   target: PluginDevFolderTarget
-  name: string
-  input: PluginJsonValue | undefined
-  panel?: string
-  timeoutMs?: number
-  signal?: AbortSignal
-}): Promise<PluginDevRequestResult> {
-  const { service, name } = input
-  assertPluginSystemEnabled(service)
+): Promise<string> {
   const discovered = await resolveDevPlugin(
     service,
-    input.target,
+    target,
     'dev request only reaches development plugins'
   )
   if (isInvalidDiscoveredPlugin(discovered)) {
@@ -68,14 +62,65 @@ export async function requestPluginDevPanelHandler(input: {
       }
     )
   }
-  const key = discovered.pluginKey
-  const plugin = service.findApprovedPlugin(key)
-  if (!plugin) {
+  return discovered.pluginKey
+}
+
+/** Refuses an installed plugin's request unless consent covers this exact handler. */
+function assertCliRequestGrant(
+  plugin: ValidDiscoveredPlugin,
+  name: string,
+  input: PluginJsonValue | undefined
+): void {
+  const key = plugin.pluginKey
+  if (
+    plugin.isDev ||
+    !plugin.manifest.capabilities.some(
+      (grant) => grant.kind === 'cli:request' && grant.handler === name
+    )
+  ) {
+    // Why the hint in the message: the CLI replaces invalid_argument next steps with generic ones.
     throw new PluginCliError(
       'invalid_argument',
-      `${key} is not approved and enabled, so its worker cannot run.`,
-      { nextSteps: ['Run `orca plugin dev load <dir>` and approve it with `--approve`.'] }
+      `${key} does not expose ${name} to the CLI; its manifest must grant {"kind":"cli:request","handler":"${name}"}.`,
+      { nextSteps: [] }
     )
+  }
+  // Why JSON bytes: --data is JSON, so the limit is the size the caller wrote, not a clone estimate.
+  if (Buffer.byteLength(JSON.stringify(input ?? null), 'utf8') > PANEL_MESSAGE_MAX_BYTES) {
+    throw new PluginCliError('invalid_argument', 'Pass at most 64 KiB of JSON in --data.', {
+      nextSteps: []
+    })
+  }
+}
+
+/** `orca plugin request` and `orca plugin dev request`: one `plugin.request` through the real panel → worker bridge. */
+export async function requestPluginPanelHandler(input: {
+  service: PluginDevRequestService
+  target: { dev: PluginDevFolderTarget } | { installed: string }
+  name: string
+  input: PluginJsonValue | undefined
+  panel?: string
+  timeoutMs?: number
+  signal?: AbortSignal
+}): Promise<PluginDevRequestResult> {
+  const { service, name, target } = input
+  assertPluginSystemEnabled(service)
+  const dev = 'dev' in target
+  const key = dev ? await devPluginKey(service, target.dev) : target.installed
+  const plugin = service.findApprovedPlugin(key)
+  // Why isDev must match: a development folder never inherits an installed plugin's grants, nor the reverse.
+  if (!plugin || plugin.isDev !== dev) {
+    throw dev
+      ? new PluginCliError(
+          'invalid_argument',
+          `${key} is not approved and enabled, so its worker cannot run.`,
+          { nextSteps: ['Run `orca plugin dev load <dir>` and approve it with `--approve`.'] }
+        )
+      : new PluginCliError(
+          'invalid_argument',
+          `${key} is not installed, enabled and approved on this Orca host; check \`orca plugin list\`, and \`orca plugin enable ${key}\` to enable and approve it.`,
+          { nextSteps: [] }
+        )
   }
   if (!plugin.manifest.main) {
     throw new PluginCliError('invalid_argument', `${key} has no worker to answer ${name}.`, {
@@ -84,7 +129,8 @@ export async function requestPluginDevPanelHandler(input: {
       ]
     })
   }
-  const panel = plugin.manifest.contributes.panels[0]
+  // Why no panel for installed plugins: the handler sees one fixed CLI caller, not a real panel.
+  const panel = dev ? plugin.manifest.contributes.panels[0] : undefined
   try {
     const result = await service.panelBridge.request({
       pluginKey: key,
@@ -97,6 +143,8 @@ export async function requestPluginDevPanelHandler(input: {
       // Why null: a panel's plugin.request(name) with no input reaches the handler as null.
       input: input.input ?? null,
       timeoutMs: input.timeoutMs ?? PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS,
+      // Why at dispatch: an update approved meanwhile must not run a handler this version never granted.
+      authorize: dev ? undefined : (reached) => assertCliRequestGrant(reached, name, input.input),
       // Why own signal: the bridge would otherwise keep a lifetime for a panel that never closes.
       signal: input.signal ?? new AbortController().signal
     })
@@ -108,7 +156,7 @@ export async function requestPluginDevPanelHandler(input: {
     throw new PluginCliError(
       PLUGIN_REQUEST_FAILED_CODE,
       `${key} answered ${name} with ${error.code}: ${error.message}`,
-      { requestCode: error.code, nextSteps: [requestNextStep(error.code, name)] }
+      { requestCode: error.code, nextSteps: [requestNextStep(error.code, name, dev)] }
     )
   }
 }
