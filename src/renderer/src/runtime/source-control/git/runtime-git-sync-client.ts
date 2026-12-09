@@ -16,6 +16,9 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
+// Why: commit hooks (tests, lint) run before the host answers, and the host sets no deadline on writes.
+const COMMIT_RPC_TIMEOUT_MS = 10 * 60_000
+
 function expectedRunIdentityParams(request: GitAbortOperationRequest) {
   return request.expectedRunIdentity ? { expectedRunIdentity: request.expectedRunIdentity } : {}
 }
@@ -250,7 +253,7 @@ export async function commitRuntimeGit(
     target,
     'git.commit',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), message },
-    { timeoutMs: 30_000 }
+    { timeoutMs: COMMIT_RPC_TIMEOUT_MS }
   )
 }
 
@@ -269,7 +272,7 @@ export async function completeRuntimeGitMerge(
       target,
       'git.completeMerge',
       { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
-      { timeoutMs: 30_000 }
+      { timeoutMs: COMMIT_RPC_TIMEOUT_MS }
     )
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
