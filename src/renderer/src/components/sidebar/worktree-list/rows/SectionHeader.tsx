@@ -35,6 +35,7 @@ import {
   isFolderWorkspaceCreateDisabled
 } from './FolderPathStatusIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
+import { CollapsedProjectAgentStatus, projectHeaderA11yProps } from './CollapsedProjectAgentStatus'
 import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
@@ -209,10 +210,7 @@ export function renderWorktreeSectionHeaderRow(
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <div
           id={getWorktreeOptionId(row.key)}
-          // Why: a header with nothing to toggle is not a button; `group` keeps its host label nameable.
-          role={canToggle ? 'button' : hostContext ? 'group' : undefined}
-          tabIndex={canToggle ? 0 : undefined}
-          aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
+          {...projectHeaderA11yProps(row, label, hostContext, canToggle)}
           aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
           data-root-project-header-key={rootProjectHeaderKey}
           data-root-project-header-host={rootProjectHeaderKey ? (row.hostId ?? '') : undefined}
@@ -358,6 +356,7 @@ export function renderWorktreeSectionHeaderRow(
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
                 {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+                <CollapsedProjectAgentStatus row={row} hostContext={hostContext} />
               </div>
             </div>
           </div>
