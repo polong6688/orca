@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -17,7 +18,6 @@ import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
 const DECORATION = new Set([
-  'notify',
   'setStatus',
   'setWidget',
   'setTitle',
@@ -81,6 +81,10 @@ export class PiRpcDialogCallbacks {
     ) {
       return
     }
+    if (frame.method === 'notify') {
+      this.publishNotify(frame)
+      return
+    }
     if (typeof frame.method === 'string' && DECORATION.has(frame.method)) {
       return
     }
@@ -126,6 +130,24 @@ export class PiRpcDialogCallbacks {
     this.pending.set(key, { presentation, claimed: false, bytes })
     this.pendingBytes += bytes
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
+  }
+
+  /** `/mcp` and command confirmations arrive here because Pi's TUI menu has no RPC surface. */
+  private publishNotify(frame: JsonlRpcRecord): void {
+    const text = typeof frame.message === 'string' ? frame.message.trim() : ''
+    if (!text || Buffer.byteLength(text) > PI_RPC_MAX_DIALOG_BYTES) {
+      return
+    }
+    const tone =
+      frame.notifyType === 'warning' || frame.notifyType === 'error' ? frame.notifyType : 'info'
+    this.lane.apply([
+      {
+        type: 'item.close',
+        // Why unique: a reacquired session keeps its epoch and must not revise earlier notices.
+        item: `pi-notify:${randomUUID()}`,
+        body: { kind: 'status', tone, text }
+      }
+    ])
   }
 
   private refuseDialog(id: string | number): void {
