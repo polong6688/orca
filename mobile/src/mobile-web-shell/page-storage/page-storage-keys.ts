@@ -60,6 +60,8 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:newAgentSurface',
   /** Whether usage bars show the percentage used or remaining. */
   'orca:usagePercentageDisplay',
+  /** Whether a sidebar session row opens that session. */
+  'orca:selectableSidebarSessions',
   /** Dictation and sent chat messages, for the terminal toolbar's History. */
   'orca:terminal-input-history',
   /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
@@ -77,6 +79,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChatText',
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',
+  'orca:selectableSidebarSessions',
   'orca:terminal-input-history',
   'orca:terminal-direction-pad',
   CLOSED_BOT_GROUP_THREADS_PREFIX
