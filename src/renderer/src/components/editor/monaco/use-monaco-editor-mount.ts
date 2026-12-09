@@ -12,6 +12,7 @@ import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { modelRevealPosition } from './monaco-reveal-range'
 import { matchesPendingEditorFocusRequest } from '../commands/pending-editor-focus-request'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
+import { registerImportNavigationEditor } from '@/lib/editor/monaco/monaco-import-definitions'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
 import {
   installMonacoViewStateTracking,
@@ -174,6 +175,8 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         setCommentPopover,
         setSelectionAnnotationTarget
       })
+
+      registerImportNavigationEditor(editorInstance, () => fileIdRef.current)
 
       const { cursorPositionSub, scrollStateSub } = installMonacoViewStateTracking({
         editorInstance,
