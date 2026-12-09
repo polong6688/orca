@@ -33,7 +33,8 @@ import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
-import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
+import { useHomeTabComputer } from './MobileHomeTabComputer'
+import { useHomeTabHost } from './home-tab-host'
 import {
   MobileHomeTabHeader,
   MobileHomeTabTitle,
