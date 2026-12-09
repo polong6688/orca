@@ -23091,7 +23091,7 @@
         "unavailableState": "Status nicht verfügbar",
         "needsYou": "Wartet auf dich",
         "worker": "Worker",
-        "agent": "Agent",
+        "agent": "Subagent",
         "command": "Befehl",
         "workflow": "Arbeitsablauf",
         "monitor": "Überwachung",
