@@ -69,7 +69,7 @@ export function AccountUsageGauge({
   )
   const headline = getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
-  const now = useResetCountdownClock([resetAt])
+  const now = useResetCountdownClock([resetAt, headline?.window.resetsAt])
   if (!headline) {
     if (usedSections(limits, t).length > 0 || isClaudeAccountNotChecked(limits)) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
