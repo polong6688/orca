@@ -12,6 +12,8 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withSpan } from '../../../observability/tracer'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import type { OldOrcaChatsDeletion } from '../../../../shared/workspace-cleanup/old-orca-chats'
+import { deleteOldOrcaChats, type OldOrcaChatSelection } from './old-orca-chats'
 
 // Listing every transcript costs a stat and a cache read per file, so hourly runs sweep chats less often.
 const HOURLY_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -50,6 +52,7 @@ export class ChatHistorySweepSchedule {
   private sweeping = false
   private readonly draining = new Set<Promise<unknown>>()
   private lastAttemptAt = Number.NEGATIVE_INFINITY
+  private queue: Promise<unknown> | null = null
 
   constructor(
     private readonly store: RuntimeStore,
@@ -91,7 +94,44 @@ export class ChatHistorySweepSchedule {
   }
 
   /** A failed sweep leaves its due date unchanged so the next run can retry. */
-  async sweepIfDue(
+  sweepIfDue(
+    trigger: WorkspaceCleanupRunTrigger,
+    now: number
+  ): Promise<Pick<WorkspaceCleanupRun, 'chatHistory' | 'error'>> {
+    return this.exclusive(() => this.sweepWhenDue(trigger, now))
+  }
+
+  deleteOrcaChats(
+    selected: OldOrcaChatSelection,
+    replyBy: number,
+    turnOn: () => Promise<void>
+  ): Promise<OldOrcaChatsDeletion> {
+    return this.exclusive(() =>
+      deleteOldOrcaChats(
+        this.store,
+        this.signal,
+        selected,
+        replyBy,
+        turnOn,
+        (ids, options) => this.runSweep(ids, options),
+        CHAT_HISTORY_SWEEP_BUDGET_MS
+      )
+    )
+  }
+
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.queue ? this.queue.then(work) : work()
+    const settled = next.finally(() => {
+      if (this.queue === tail) {
+        this.queue = null
+      }
+    })
+    const tail = settled.catch(() => undefined)
+    this.queue = tail
+    return settled
+  }
+
+  private async sweepWhenDue(
     trigger: WorkspaceCleanupRunTrigger,
     now: number
   ): Promise<Pick<WorkspaceCleanupRun, 'chatHistory' | 'error'>> {
@@ -235,7 +275,7 @@ export class ChatHistorySweepSchedule {
     this.settleTimer = setTimeout(
       () => {
         this.settleTimer = null
-        void this.retryCopied()
+        void this.exclusive(() => this.retryCopied())
       },
       Math.max(COPIES_SETTLE_MS, gap)
     )

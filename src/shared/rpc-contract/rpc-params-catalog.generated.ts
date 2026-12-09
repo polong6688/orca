@@ -1153,6 +1153,7 @@ import {
 } from './webhooks-params'
 import {
   WorkspaceCleanupCodexHistoryDiskUsageParams,
+  WorkspaceCleanupDeleteOldOrcaChatsParams,
   WorkspaceCleanupPreviewParams,
   WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
   WorkspaceCleanupReportUnsavedEditorsParams,
@@ -2488,7 +2489,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.sample': WebhookSample,
   'webhooks.secret': WebhookSecret,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
+  'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,
   'workspaceCleanup.getCachedScan': null,
+  'workspaceCleanup.oldOrcaChats': null,
   'workspaceCleanup.orcaChatHistoryDiskUsage': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
   'workspaceCleanup.releaseCodexHistoryDiskUsage':

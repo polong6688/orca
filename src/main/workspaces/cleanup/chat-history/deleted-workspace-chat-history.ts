@@ -15,7 +15,8 @@ import {
 import {
   forgetHostNativeChats,
   listHostNativeChats,
-  nativeChatWorkspaceFolder
+  nativeWorkspaceChats,
+  type OrcaChatDeletionObserver
 } from './deleted-workspace-native-chats'
 import { isChatStillIdleInGoneFolder } from './transcript-last-cwd'
 import { checkCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
@@ -44,8 +45,11 @@ export type ChatHistorySweepParts = {
   transcripts: ChatHistorySweepResult
   orcaChats: ChatHistorySweepResult
   resumeAfter?: string
+  notScanned?: true
 }
-export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' | 'budgetEndsAt'>
+export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' | 'budgetEndsAt'> & {
+  orcaChatDeletion?: OrcaChatDeletionObserver
+}
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
 
 export type ChatHistorySweepDeps = {
@@ -70,6 +74,7 @@ export type ChatHistorySweepDeps = {
   onSummary?: (summary: ChatHistorySweepSummary) => void
   resumeAfter?: string
   budgetEndsAt?: number
+  nativeBudgetEndsAt?: number
   botsRoot?: string | null
 }
 
@@ -101,15 +106,15 @@ export async function sweepDeletedWorkspaceChatHistory(
   if (!listed.complete) {
     console.info('[workspace-cleanup] Chat history sweep skipped: listed folders incomplete')
     return deps.resumeAfter
-      ? { transcripts: result, orcaChats: result, resumeAfter: deps.resumeAfter }
-      : { transcripts: result, orcaChats: result }
+      ? { transcripts: result, orcaChats: result, resumeAfter: deps.resumeAfter, notScanned: true }
+      : { transcripts: result, orcaChats: result, notScanned: true }
   }
   const parents = await readWorkspaceParents(deps.store, listed, deps.signal, deps.botsRoot)
   if (parents.ids.size === 0) {
     if (deps.isEnabled()) {
       console.info('[workspace-cleanup] Chat history sweep skipped: no workspace parent folders')
     }
-    return { transcripts: result, orcaChats: result }
+    return { transcripts: result, orcaChats: result, notScanned: true }
   }
   const foldersMs = performance.now() - foldersStarted
   // Run Orca chats first so a long transcript pass cannot starve them.
@@ -123,12 +128,10 @@ export async function sweepDeletedWorkspaceChatHistory(
             listed,
             parentIds: parents.ids,
             botsRoot: deps.botsRoot,
-            isEnabled: isOrcaChatsEnabled
+            isEnabled: isOrcaChatsEnabled,
+            budgetEndsAt: deps.nativeBudgetEndsAt
           },
-          listNativeChats().flatMap((record) => {
-            const path = nativeChatWorkspaceFolder(record, deps.now, parents.botsRootPaths)
-            return path ? [{ path, chat: record }] : []
-          }),
+          nativeWorkspaceChats(listNativeChats(), deps.now, parents.botsRootPaths),
           (_key, chats, stillGone) => forgetNativeChats(chats, stillGone)
         )
       : result
@@ -226,6 +229,7 @@ export function deleteChatHistoryOfDeletedWorkspaces(
     now,
     signal,
     ...options,
+    nativeBudgetEndsAt: onlyOrcaChats ? options?.budgetEndsAt : undefined,
     codexKept,
     prepareTargets: (targets) =>
       prepareCodexRolloutWriterLocks(writerLocks, targets, listCodexHomes, signal),
@@ -262,7 +266,8 @@ export function deleteChatHistoryOfDeletedWorkspaces(
     listNativeChats: onlyOrcaChats
       ? () => listHostNativeChats().filter((chat) => onlyOrcaChats.has(chat.sessionId))
       : listHostNativeChats,
-    forgetNativeChats: forgetHostNativeChats,
+    forgetNativeChats: (chats, shouldForget) =>
+      forgetHostNativeChats(chats, shouldForget, options?.orcaChatDeletion),
     isEnabled: () =>
       !onlyOrcaChats && store.getSettings().deleteAgentTranscriptsWithWorkspace === true,
     isOrcaChatsEnabled: () => store.getSettings().deleteOrcaChatsWithWorkspace === true
