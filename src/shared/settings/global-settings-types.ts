@@ -44,9 +44,6 @@ import type {
 } from '../ui-chrome/ui-chrome-types'
 import type { WorktreeVisibilityDefaults } from '../repository/repo-types'
 
-/** MiniMax account region used to select the quota endpoint. */
-export type MiniMaxEndpoint = 'overseas' | 'cn'
-
 export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
   /** Host-owned defaults used when a repository has no explicit visibility override. */
@@ -367,7 +364,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Comma-separated MiniMax model names to show in the status bar usage window. */
   minimaxUsageModels: string
   /** MiniMax account region; defaults to overseas for existing users. */
-  minimaxEndpoint: MiniMaxEndpoint
+  minimaxEndpoint: 'overseas' | 'cn'
   /** GLM Coding Plan site whose API key is saved in AI Provider Accounts; defaults to the international Z.AI console. */
   zcodePlanSite?: ZcodePlanSite
   /** Poll Claude usage with existing CLI credentials. Off uses live terminal readings only. */
@@ -456,6 +453,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalAppRail?: boolean
   /** App rail slides off-screen and peeks back on left-edge hover or keyboard focus, like the macOS Dock's auto-hide. */
   appRailAutoHide?: boolean
+  /** Auto-hidden app rail hugs its content as a vertically centered floating pill instead of a full-height column; requires appRailAutoHide. */
+  appRailCompactAutoHide?: boolean
   /** Experimental: Activity Center inbox on the app rail for agents and bots needing attention; requires experimentalAppRail. */
   experimentalActivityCenter?: boolean
   /** Set after the one-time legacy Agents tab introduction has been acknowledged. */
