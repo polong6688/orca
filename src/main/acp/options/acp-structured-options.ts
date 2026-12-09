@@ -132,6 +132,9 @@ export class AcpStructuredOptions {
   }
 
   matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
+    if (key === 'model' && this.dialect.requiresModelWrite) {
+      return false
+    }
     if (!value || this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
       return false
     }
@@ -140,21 +143,16 @@ export class AcpStructuredOptions {
     if (key !== 'model') {
       return current.effort === native
     }
-    const concrete = this.unobservedCurrent.has('effort')
-      ? current.model
-      : acpConcreteModelId(
-          current.model,
-          current.effort,
-          this.models,
-          this.dialect,
-          this.configOptions
-        )
+    const concrete = this.unobservedCurrent.has('effort') ? current.model : this.concreteModelId()
     return concrete !== undefined && (current.model === native || concrete === native)
   }
 
   adoptSatisfiedWrite(key: string, value: string, write: AcpOptionWrite): boolean {
     if (
       key === 'interactionMode' ||
+      (key === 'model' &&
+        this.dialect.requiresModelWrite &&
+        this.appliedInput.get(key) !== value) ||
       write.method !== 'config' ||
       this.writing > 0 ||
       this.unsettled.size > 0 ||
@@ -200,7 +198,12 @@ export class AcpStructuredOptions {
     if (!configOptions) {
       return
     }
+    const previousModel = this.dialect.requiresModelWrite ? this.currentValues().model : undefined
     this.configOptions = configOptions
+    const currentModel = previousModel === undefined ? undefined : this.currentValues().model
+    if (currentModel !== undefined && currentModel !== previousModel && this.select('model')) {
+      this.invalidateInput('model')
+    }
     const settled = this.writing === 0 && this.unsettled.size === 0
     const obs = (k: string, o: SelectOption | null) => {
       if (o && this.dialect.invalidOptionValue?.(k, o.currentValue)) {
