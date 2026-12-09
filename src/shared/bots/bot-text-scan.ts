@@ -147,9 +147,15 @@ const SHELLS = new Set([
 ])
 const COMMAND_SEPARATORS = new Set(['|', '||', '&&', ';'])
 // `bash <(curl …)`, `sh -c "$(curl …)"`, `iex (irm …)` and `iex ((New-Object Net.WebClient).DownloadString(…))`
-// run a download as surely as a pipe does.
-const FETCH_SUBSTITUTION =
-  /(?:<\(|\$\(|\b(?:iex|invoke-expression)\s*\(+)\s*(?:curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest)\b|\b(?:iex|invoke-expression)\s*\(+\s*new-object\b/i
+// run a download as surely as a pipe does. The downloader may be spelled by its path: `iex (C:\…\curl.exe …)`.
+const FETCH_TOOL = '(?:curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest)\\b'
+// Why {0,260}: a bounded run cannot rescan the rest of a long token once per start position.
+const FETCH_PATH = '(?:[a-z]:)?[^\\s"\'()|;&:]{0,260}[\\\\/]'
+const FETCH_SUBSTITUTION = new RegExp(
+  `(?:<\\(|\\$\\(|\\b(?:iex|invoke-expression)\\s*\\(+)\\s*(?:${FETCH_PATH})?${FETCH_TOOL}` +
+    '|\\b(?:iex|invoke-expression)\\s*\\(+\\s*new-object\\b',
+  'i'
+)
 // Options whose value curl sends as the request body; `@file` makes that value a local file.
 const DATA_OPTION = /^(?:-d|--data(?:-binary|-raw|-urlencode|-ascii)?|--json)$/
 const FORM_OPTION = /^(?:-F|--form)$/
