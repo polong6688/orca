@@ -1,8 +1,11 @@
-import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
+import {
+  localSessionSearchScanRoots,
+  managedDevinCliDirectories
+} from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
-import { fork, type ChildProcess } from 'node:child_process'
+import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { totalmem } from 'node:os'
+import { release, totalmem } from 'node:os'
 import { dirname } from 'node:path'
 import type {
   AiVaultSearchRequest,
@@ -27,6 +30,14 @@ import { buildAiVaultServiceEnv } from './session-scanner-service-env'
 import { inheritedWorkerCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
 import { getAiVaultServiceEntryPath } from './session-scanner-service-entry-path'
+import {
+  getNativeScanner,
+  nativeScannerChildren,
+  prepareNativeScanner,
+  supportsNativeScannerRoots,
+  watchNativeScannerStart
+} from './session-scanner-service-native'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { lowerAiVaultServicePriority } from './session-scanner-service-priority'
 import type {
   AiVaultServiceResultValue,
@@ -71,9 +82,48 @@ export function aiVaultServiceExecArgv(options: {
   ]
 }
 
+function nativeScannerOptedIn(): boolean {
+  return process.env.ORCA_USE_RUST_SCANNER === '1' && hasAppEnvironment()
+}
+
+function prepareAiVaultServiceSpawn(): Promise<void> | null {
+  if (!nativeScannerOptedIn()) {
+    return null
+  }
+  const app = getAppEnvironment()
+  return prepareNativeScanner({
+    platform: process.platform,
+    arch: process.arch,
+    desktop: Boolean(process.versions.electron) && process.env.ELECTRON_RUN_AS_NODE !== '1',
+    packaged: app.isPackaged(),
+    appPath: app.getAppPath(),
+    resourcesPath: process.resourcesPath,
+    release: release(),
+    argv: process.argv,
+    env: process.env
+  })
+}
+
 export function spawnAiVaultServiceProcess(
   options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
 ): ChildProcess {
+  const binary =
+    nativeScannerOptedIn() &&
+    supportsNativeScannerRoots({ devinAccountCliDirs: managedDevinCliDirectories() })
+      ? getNativeScanner()
+      : null
+  if (binary) {
+    const child = spawn(binary, [], {
+      cwd: dirname(process.execPath),
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+      env: buildAiVaultServiceEnv()
+    })
+    nativeScannerChildren.add(child)
+    watchNativeScannerStart(child)
+    lowerAiVaultServicePriority(child.pid)
+    child.unref()
+    return child
+  }
   const entryPath = getAiVaultServiceEntryPath()
   if (!existsSync(entryPath)) {
     throw new Error(`AI Vault service entry not found: ${entryPath}`)
@@ -101,6 +151,7 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
 function getSharedClient(): AiVaultScannerServiceClient {
   sharedClient ??= new AiVaultScannerServiceClient({
     processFactory: spawnAiVaultServiceProcess,
+    prepareSpawn: prepareAiVaultServiceSpawn,
     resolveSessionSearchRoots: localSessionSearchScanRoots,
     init: () => ({
       sessionParseCache: getSessionParseCachePersistenceOptions(),
