@@ -20979,6 +20979,7 @@
         "pendingWork": "Espera a que terminen el trabajo y los mensajes pendientes antes de usar este comando.",
         "notDoneGoalChangeIncomplete": "No se pudo terminar de cambiar el objetivo. Revisa el chat."
       },
+      "toggleWorkspaceTerminal": "Mostrar u ocultar la terminal del workspace",
       "composer": {
         "planMode": "Planificar",
         "imageUnavailable": "Vista previa no disponible",
@@ -23278,6 +23279,7 @@
       "startSessionSentence": "Iniciar sesión"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Mover pestaña al panel flotante",
       "TerminalContextMenu": {
         "copySessionId": "Copiar ID de sesión",
         "copySessionIdSuccess": "ID de sesión copiado",
@@ -27281,6 +27283,7 @@
       "voiceDictation": "Dictado",
       "sidebarExplorerToggle": "Mostrar explorador",
       "sidebarFocusWorktreeList": "Enfocar la lista de worktrees",
+      "worktreeFloatingPanelToggle": "Alternar panel flotante del workspace",
       "tabNewTerminal": "Nueva pestaña de terminal",
       "tabNewAgent": "Nueva pestaña de agente (agente predeterminado)",
       "tabNewBrowser": "Nueva pestaña del navegador",

@@ -68,6 +68,12 @@ export function TabGroupHeaderStrip({
         state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS
       ) === groupId
   )
+  // The workspace floating panel offers only terminal, browser and markdown in "+".
+  const inFloatingPanel = useAppStore((state) =>
+    (state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS).some(
+      (group) => group.id === groupId && group.floating === true
+    )
+  )
   const worktreeClientHostedRows = useClientHostedBrowserRows(worktreeId)
   const clientHostedRows = ownsClientHostedRows
     ? worktreeClientHostedRows
@@ -156,8 +162,8 @@ export function TabGroupHeaderStrip({
               onNewTerminalTab={commands.newTerminalTab}
               onNewTerminalWithShell={commands.newTerminalWithShell}
               onNewBrowserTab={commands.newBrowserTab}
-              onNewSimulatorTab={commands.newSimulatorTab}
-              onOpenEntry={commands.openEntry}
+              onNewSimulatorTab={inFloatingPanel ? undefined : commands.newSimulatorTab}
+              onOpenEntry={inFloatingPanel ? undefined : commands.openEntry}
               onNewFileTab={commands.newFileTab}
               onSetCustomTitle={commands.setTabCustomTitle}
               onSetTabColor={commands.setTabColor}
@@ -212,6 +218,7 @@ export function TabGroupHeaderStrip({
               }}
               tabBarOrder={tabBarOrder}
               hoveredTabInsertion={hoveredTabInsertion}
+              showAgentLaunchItems={!inFloatingPanel}
             />
           </div>
           {/* Why: preserve a window-drag handle in narrow strips without clipping controls. */}

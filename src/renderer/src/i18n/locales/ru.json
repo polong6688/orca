@@ -22798,6 +22798,7 @@
         "idleCompaction": "Контекст сжат в простое",
         "harnessSwitched": "Сменился агент: {{from}} → {{to}}"
       },
+      "toggleWorkspaceTerminal": "Показать или скрыть терминал рабочего пространства",
       "composer": {
         "planMode": "Планирование",
         "send": "Отправить",
@@ -25198,6 +25199,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Переместить вкладку в плавающую панель",
       "TerminalContextMenu": {
         "copySessionId": "Копировать ID сессии",
         "copySessionIdSuccess": "ID сессии скопирован",
@@ -28464,6 +28466,7 @@
       "newAgentTab": "Создать вкладку {{agent}}",
       "sidebarExplorerToggle": "Показать проводник",
       "sidebarFocusWorktreeList": "Перейти к списку рабочих деревьев",
+      "worktreeFloatingPanelToggle": "Показать или скрыть плавающую панель рабочего пространства",
       "tabClose": "Закрыть активную вкладку",
       "tabCloseAll": "Закрыть все вкладки редактора",
       "tabNewAgent": "Создать вкладку агента (агент по умолчанию)",
