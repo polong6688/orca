@@ -7,6 +7,7 @@ import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpOptionWrite, AcpStructuredOptions } from './acp-structured-options'
+import { isAcpThinkingVariantEffortPick } from './acp-option-write'
 
 export type AcpOptionWriteBound = {
   agent: string
@@ -133,6 +134,9 @@ export function boundAcpOptionWrite(
   }
   const revision = ++options.writeRevision
   options.invalidateInput(bound.key)
+  if (isAcpThinkingVariantEffortPick(options.dialect, bound.key, bound.value)) {
+    options.invalidateInput('model')
+  }
   options.writing += 1
   let failed = false
   let native: Promise<() => string | void> | null = null
