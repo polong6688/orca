@@ -294,6 +294,7 @@ export function NativeChatMessageList({
     onScrollGesture: transcriptScroll.forwardedGesture
   })
   useNativeChatMessageListHandle(ref, {
+    preserveReaderOnSend: turnBot != null,
     readerAtEnd,
     navigation,
     scrollToBottom,
