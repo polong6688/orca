@@ -48,7 +48,7 @@ export function isStructuredAttentionRead(value: unknown): value is StructuredAt
   )
 }
 
-function isAttentionCursor(value: unknown): value is AgentJournalCursor {
+export function isAttentionCursor(value: unknown): value is AgentJournalCursor {
   return (
     !!value &&
     typeof value === 'object' &&
@@ -66,6 +66,8 @@ export type StructuredAttentionState = {
   sessionId: string
   pendingPromptIds: readonly string[]
   executionHost?: `runtime:${string}`
+  /** Where in the journal this state was read; a prompt raised later is not settled by it. */
+  journalCursor?: AgentJournalCursor
 }
 
 export function structuredAttentionOrigin(

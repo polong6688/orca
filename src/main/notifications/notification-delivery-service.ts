@@ -96,7 +96,16 @@ export function createNotificationDeliveryService(
           notificationId: notificationDeliveryId(request.notificationId, request.executionHost)
         }
       }
-      if (deps.wasRead?.(request)) {
+      const settings = deps.readNotificationSettings()
+      // With focus suppression off, a prompt the user is viewing alerts until answered (#55144).
+      if (
+        request.viewedPrompt &&
+        (settings.suppressWhenFocused || request.structuredOrigin?.cause.kind !== 'prompt')
+      ) {
+        request = { ...request, viewedPrompt: undefined }
+      }
+      const alreadyRead = deps.wasRead?.(request) === true
+      if (alreadyRead && !request.viewedPrompt) {
         return { delivered: false, reason: 'already-read' }
       }
       // Desktop gates must not suppress tray attention.
@@ -106,7 +115,6 @@ export function createNotificationDeliveryService(
         }
       }
 
-      const settings = deps.readNotificationSettings()
       const hostMuted =
         request.notificationSourceId !== undefined &&
         settings.mutedNotificationSourceIds.includes(request.notificationSourceId)
@@ -134,8 +142,10 @@ export function createNotificationDeliveryService(
       }
 
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
+      // A viewed prompt the user already read alerts only this desktop, never phones.
       if (
         !request.mobileDeliveredByHost &&
+        !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test'
       ) {
@@ -234,7 +244,10 @@ export function createNotificationDeliveryService(
           deps.platform !== 'darwin'
             ? deliverNative()
             : deps.readAuthorizationStatus().then((authorization) => {
-                if (deps.wasRead?.(request) || reservation?.isCurrent() === false) {
+                if (
+                  (!request.viewedPrompt && deps.wasRead?.(request)) ||
+                  reservation?.isCurrent() === false
+                ) {
                   return { delivered: false, reason: 'already-read' } as const
                 }
                 if (authorization === 'denied' || authorization === 'not-determined') {
