@@ -1084,7 +1084,11 @@
       "searchProjectsPlaceholder": "Search projects…",
       "searchProjects": "Search projects",
       "hover": "Hover",
-      "agentActivityLayout": "Agent activity layout"
+      "agentActivityLayout": "Agent activity layout",
+      "allGroups": "All groups",
+      "ungrouped": "Ungrouped",
+      "selectedGroups_one": "{{count}} group",
+      "selectedGroups_other": "{{count}} groups"
     },
     "workspaceOptionsSheet": {
       "projects": "Projects",
@@ -1112,7 +1116,8 @@
       "showOtherDevicesWorkspaces": "Other devices",
       "showNoBranch": "No branch",
       "saving": "Saving…",
-      "stillSaving": "Still saving…"
+      "stillSaving": "Still saving…",
+      "groups": "Groups"
     },
     "hostBottomBar": {
       "workspaceOptions": "Workspace options",
