@@ -98,12 +98,19 @@ export class ProfilePreferences {
 
   async updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
-    options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
+    options: {
+      notifyListeners?: boolean
+      originWebContentsId?: number
+      shouldUpdate?: (current: GlobalSettings) => boolean
+    } = {}
   ): Promise<GlobalSettings> {
     const { runtime } = this[profilePreferencesContext]
     let changedUpdates: Partial<GlobalSettings> = {}
     await runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
+      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
+        return { value: undefined, persist: false }
+      }
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
       const updateKeys = new Set(Object.keys(updates))

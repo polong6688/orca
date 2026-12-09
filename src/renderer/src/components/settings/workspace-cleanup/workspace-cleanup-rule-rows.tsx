@@ -65,6 +65,7 @@ type RuleRowsProps = {
   /** Natively disables every control while a change is in flight. */
   disabled?: boolean
   forceVisible?: boolean
+  revealAdvancedForSearch?: boolean
   botRule: 'only' | 'hidden' | 'included'
 }
 
@@ -89,6 +90,7 @@ export function WorkspaceCleanupRuleRows({
   inactiveDraftKey,
   disabled = false,
   forceVisible = false,
+  revealAdvancedForSearch = true,
   botRule
 }: RuleRowsProps): React.JSX.Element {
   const t = useTranslate()
@@ -96,6 +98,7 @@ export function WorkspaceCleanupRuleRows({
   const query = useAppStateValue((state) => state.settingsSearchQuery)
   const search = getWorkspaceCleanupSettingsSearchParts()
   const advancedMatches =
+    revealAdvancedForSearch &&
     query.trim() !== '' &&
     matchesSettingsSearch(query, [search.automationRuns, search.orchestrationWorkers])
 

@@ -2091,6 +2091,7 @@
     "updates.teamRequired.retry",
     "updates.teamRequired.title",
     "updates.teamRequired.waiting",
+    "workspaceCleanup.setup.confirm",
     "workspaceDeletion.alwaysForceDelete",
     "workspaceDeletion.alwaysForceDeleteBranches",
     "workspaceDeletion.alwaysForceDeleteBranchesDescription",

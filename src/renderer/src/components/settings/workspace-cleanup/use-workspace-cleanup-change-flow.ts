@@ -33,16 +33,21 @@ type CheckResult =
   | { kind: 'checked'; rows: PreviewRow[]; nextPreview?: Preview }
   | { kind: 'failed'; retryable: boolean }
 
-/** Shared preview -> confirm -> pin -> save flow for both Global and Project cleanup rules. */
-export function useWorkspaceCleanupChangeFlow<B, N>(args: {
+type ChangeFlowArgs<B, N> = {
   owner: RuntimeClientTarget
   readBaseline: () => Promise<B | null>
   shouldPreview: (baseline: B, next: N) => boolean
   previewPair: (baseline: B, next: N) => Promise<[Preview, Preview] | null>
   onPreviewUnsupported?: () => void
   toastOnSaveFalse?: boolean
-  save: (next: N, nextPreview?: Preview) => Promise<boolean>
-}) {
+  save: (
+    next: N,
+    checked: { baseline: B; confirmed: PreviewRow[]; nextPreview?: Preview }
+  ) => Promise<boolean>
+}
+
+/** Shared preview -> confirm -> pin -> save flow for both Global and Project cleanup rules. */
+export function useWorkspaceCleanupChangeFlow<B, N>(args: ChangeFlowArgs<B, N>) {
   const t = useTranslate()
   const updateWorktreeMeta = useAppStore((state) => state.updateWorktreeMeta)
   type Spec = ChangeSpec<B, N>
@@ -67,13 +72,13 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
     }
   }
 
-  const persist = async (next: N, nextPreview?: Preview): Promise<boolean> => {
+  const persist = async (next: N, checked: Parameters<typeof args.save>[1]): Promise<boolean> => {
     const fail = t(
       'components.settings.workspaceCleanup.updateFailed',
       "Couldn't save the cleanup rules."
     )
     try {
-      const saved = await args.save(next, nextPreview)
+      const saved = await args.save(next, checked)
       if (!saved && args.toastOnSaveFalse) {
         toast.error(fail)
       }
@@ -149,7 +154,12 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
       finish(false)
       return 'check-failed'
     }
-    if (request && (outcome.rows.length > 0 || request.kind === 'disable-ignored-files')) {
+    if (
+      request &&
+      (outcome.rows.length > 0 ||
+        request.kind === 'disable-ignored-files' ||
+        request.disablesIgnoredFileProtection)
+    ) {
       setPending(null)
       setReturnTargetKey(pendingKey)
       setPendingChange({ ...request, rows: outcome.rows, spec })
@@ -158,7 +168,7 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
     if (enabling) {
       setPending({ key: pendingKey, phase: 'enabling' })
     }
-    const saved = await persist(next, outcome.nextPreview)
+    const saved = await persist(next, { baseline, confirmed: [], nextPreview: outcome.nextPreview })
     if (!mountedRef.current) {
       return 'unmounted'
     }
@@ -203,7 +213,16 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
         return
       }
     }
-    if (mountedRef.current && (await persist(next, outcome.nextPreview))) {
+    const pinnedIds = new Set(keep.map(workspaceCleanupRowKey))
+    const pinnedFolders = new Set(keep.flatMap((row) => (row.folderKey ? [row.folderKey] : [])))
+    const confirmed = outcome.rows.filter(
+      (row) =>
+        !pinnedIds.has(workspaceCleanupRowKey(row)) && !pinnedFolders.has(row.folderKey ?? '')
+    )
+    if (
+      mountedRef.current &&
+      (await persist(next, { baseline, confirmed, nextPreview: outcome.nextPreview }))
+    ) {
       finish(true)
     }
   }

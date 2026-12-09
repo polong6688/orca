@@ -30,6 +30,17 @@ export const WorkspaceCleanupRunNowParams = lazyZodSchema(() =>
     .default({})
 )
 
+export const WorkspaceCleanupApplyRulesParams = lazyZodSchema(() =>
+  z
+    .object({
+      rules: WorkspaceCleanupRulesParam,
+      expectedRules: WorkspaceCleanupRulesParam,
+      worktreeIds: z.array(z.string().min(1).max(4096)).max(5000),
+      deadline: z.number().int().positive()
+    })
+    .strict()
+)
+
 /** The workspaces this client holds unsaved editor buffers in on this host; replaces its last report. */
 export const WorkspaceCleanupReportUnsavedEditorsParams = lazyZodSchema(() =>
   z

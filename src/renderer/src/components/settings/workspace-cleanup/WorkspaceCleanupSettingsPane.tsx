@@ -57,7 +57,7 @@ export function WorkspaceCleanupSettingsPane({
     shouldPreview: (_latest, nextRules) => hasEnabledWorkspaceCleanupRule(nextRules),
     previewPair: (latest, nextRules) =>
       Promise.all([previewRules(nextRules), previewRules(latest)]),
-    save: async (nextRules, nextPreview) => {
+    save: async (nextRules, { nextPreview }) => {
       const saved = await update(nextRules)
       if (saved && nextPreview) {
         adoptPreview(nextRules, nextPreview)

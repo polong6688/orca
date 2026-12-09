@@ -16,9 +16,10 @@ import { WorkspaceCleanupRuleChangeList } from './workspace-cleanup-rule-change-
 
 export type WorkspaceCleanupRuleChangeRequest = {
   /** `change`: a setting other than a rule switch, such as the inactive days, widened what is deleted. */
-  kind: 'enable' | 'change' | 'disable-ignored-files'
+  kind: 'enable' | 'change' | 'apply' | 'disable-ignored-files'
   ruleTitle: string
   rows: WorkspaceCleanupPreviewRow[]
+  disablesIgnoredFileProtection?: boolean
 }
 
 /** Reviews newly eligible workspaces or removing ignored-file protection before saving. */
@@ -45,6 +46,7 @@ export function WorkspaceCleanupRuleChangeDialog({
   }
   const rows = shownRequest?.rows ?? []
   const disablingProtection = shownRequest?.kind === 'disable-ignored-files'
+  const protectionRisk = disablingProtection || shownRequest?.disablesIgnoredFileProtection
   const enabling = shownRequest?.kind === 'enable'
   const heldFolders = new Set(
     rows
@@ -85,7 +87,7 @@ export function WorkspaceCleanupRuleChangeDialog({
         surface="security"
         size="flush"
         onCloseAutoFocus={onCloseAutoFocus}
-        {...(disablingProtection
+        {...(protectionRisk
           ? { 'aria-describedby': 'cleanup-protection-risk cleanup-protection-consequences' }
           : {})}
         showCloseButton={!confirming}
@@ -103,11 +105,13 @@ export function WorkspaceCleanupRuleChangeDialog({
                   ? t('components.settings.workspaceCleanup.enable.title', 'Turn on {{rule}}?', {
                       rule: shownRequest?.ruleTitle ?? ''
                     })
-                  : t('components.settings.workspaceCleanup.change.title', 'Change {{rule}}?', {
-                      rule: shownRequest?.ruleTitle ?? ''
-                    })}
+                  : shownRequest?.kind === 'apply'
+                    ? t('workspaceCleanup.setup.confirm', 'Apply cleanup rules?')
+                    : t('components.settings.workspaceCleanup.change.title', 'Change {{rule}}?', {
+                        rule: shownRequest?.ruleTitle ?? ''
+                      })}
             </DialogTitle>
-            {disablingProtection ? (
+            {protectionRisk ? (
               <p id="cleanup-protection-risk" className="text-sm text-muted-foreground">
                 {t(
                   'components.settings.workspaceCleanup.disableIgnoredFiles.description',
@@ -115,9 +119,9 @@ export function WorkspaceCleanupRuleChangeDialog({
                 )}
               </p>
             ) : null}
-            {!disablingProtection || rows.length > 0 ? (
+            {!protectionRisk || rows.length > 0 ? (
               <DialogDescription
-                {...(disablingProtection ? { id: 'cleanup-protection-consequences' } : {})}
+                {...(protectionRisk ? { id: 'cleanup-protection-consequences' } : {})}
               >
                 {disablingProtection
                   ? t(
@@ -150,9 +154,7 @@ export function WorkspaceCleanupRuleChangeDialog({
                       )}
               </DialogDescription>
             ) : (
-              <DialogDescription
-                {...(disablingProtection ? { id: 'cleanup-protection-consequences' } : {})}
-              >
+              <DialogDescription id="cleanup-protection-consequences">
                 {t(
                   'components.settings.workspaceCleanup.disableIgnoredFiles.noMatches',
                   'No additional workspaces match right now. This setting affects future cleanup in projects using these rules.'
