@@ -16,6 +16,7 @@ import {
 } from './session-delete-target'
 import { tryDeleteWslUncPaths, WslDeleteValidationError } from '../../wsl/filesystem/wsl-unc-delete'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { isInsideLinkedSessionFolder } from '../discovery/session-root-child-links'
 
 /** Desktop moves to Trash; a plain-Node host has none, so it removes permanently after the user confirmed. */
 export type AiVaultSessionPathRemover = (removal: AiVaultSessionDeleteRemoval) => Promise<void>
@@ -51,9 +52,11 @@ export async function deleteAiVaultSessionFile(
     }
 
     const realRootsCache = new Map<string, Promise<string>>()
+    // The scan lists Claude project folders linked directly under a root, so delete accepts them too.
+    const linkedSessionFolders = agent === 'claude'
     const ready: AiVaultSessionDeleteRemoval[] = []
     for (const removal of removals) {
-      const inspection = await inspectLocalRemoval(removal, realRootsCache)
+      const inspection = await inspectLocalRemoval(removal, realRootsCache, linkedSessionFolders)
       if (inspection === 'missing') {
         continue
       }
@@ -141,7 +144,8 @@ async function inspectLocalWitnesses(
 // Missing companions or externally removed transcripts are successful, idempotent removals.
 async function inspectLocalRemoval(
   removal: AiVaultSessionDeleteRemoval,
-  realRootsCache: Map<string, Promise<string>>
+  realRootsCache: Map<string, Promise<string>>,
+  linkedSessionFolders = false
 ): Promise<'missing' | 'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
   let stats
   try {
@@ -189,12 +193,24 @@ async function inspectLocalRemoval(
           normalizeRuntimePathForComparison(realResolvedPath) !==
             normalizeRuntimePathForComparison(root))
     )
-    if (!withinAllowedRoot) {
+    if (
+      !withinAllowedRoot &&
+      !(linkedSessionFolders && (await isInLinkedSessionFolder(removal.roots, removal.path)))
+    ) {
       return 'path-outside-known-roots'
     }
   }
 
   return 'ready'
+}
+
+async function isInLinkedSessionFolder(roots: readonly string[], path: string): Promise<boolean> {
+  for (const root of roots) {
+    if (await isInsideLinkedSessionFolder(root, path)) {
+      return true
+    }
+  }
+  return false
 }
 
 function isENOTDIR(error: unknown): boolean {

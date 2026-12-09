@@ -4,6 +4,7 @@ import type {
   AiVaultScanIssue
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { discoverFiles } from './session-scanner-discovery'
+import { SessionRootChildLinks } from './session-root-child-links'
 import { opencodeDiscoveries } from '../scanners/opencode/session-scanner-opencode-sources'
 import { zcodeDiscoveries } from '../scanners/zcode/session-scanner-zcode-sources'
 import { devinDatabaseDiscoveries } from '../scanners/devin/session-scanner-devin-sources'
@@ -70,6 +71,13 @@ async function agentDiscoveries(
   const declaredRootDirs = source.rootDirs(options, wslHomeDirs)
   const aliases = source.dedupeRealRootDirs ? await realDirAliases(declaredRootDirs) : null
   const rootDirs = aliases ? [...aliases.keys()] : declaredRootDirs
+  const rootChildLinks = source.followRootChildLinks
+    ? new SessionRootChildLinks(
+        rootDirs,
+        options.signal,
+        aliases ? [...aliases.values()].map((alias) => alias.realDir) : undefined
+      )
+    : undefined
   // Scope-only reads cwd buckets through the scope pass; Pi stays listed because OMP's dedupe needs its listing.
   if (
     scopeOnlyScan(options) &&
@@ -91,9 +99,10 @@ async function agentDiscoveries(
       directoryPredicate: source.directoryPredicate,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
       statCache: options.statCache,
+      rootChildLinks,
       signal: options.signal
     })
-    const aliasRootDirs = aliases?.get(rootDir)
+    const aliasRootDirs = aliases?.get(rootDir)?.aliasDirs
     return aliasRootDirs?.length ? { ...discovery, aliasRootDirs } : discovery
   }
   return source.mergeRootDiscoveries
