@@ -2127,7 +2127,14 @@
         "linkDiscord": "Link Discord",
         "notInstalled": "Not installed"
       },
-      "noDiscordBots": "No bots on Discord yet"
+      "noDiscordBots": "No bots on Discord yet",
+      "orgChart": {
+        "reports_one": "{{count}} report",
+        "reports_other": "{{count}} reports",
+        "title": "Org chart",
+        "detail": "who each bot reports to",
+        "foot": "Bots at the top level report to you. Change a line in a bot’s settings, under Reports to."
+      }
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -29806,7 +29813,9 @@
       "folderNotOwned": "Couldn't verify this bot's folder.",
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
       "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
-      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again."
+      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again.",
+      "reportsToCycle": "That bot already reports to this one, so the change would make a loop.",
+      "reportsToUnknown": "That bot is no longer on this computer."
     },
     "slack": {
       "setup": {
@@ -32501,7 +32510,11 @@
       "boundProject": "Bound project",
       "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "reportsTo": "Reports to",
+      "reportsToOwner": "You",
+      "reportsToReportsFollow": "Bots that report to it follow it to the bot you pick.",
+      "reportsToMoved": "{{names}} moved with {{name}}."
     },
     "items": {
       "activity": {

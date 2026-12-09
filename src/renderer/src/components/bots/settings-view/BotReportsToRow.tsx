@@ -1,0 +1,111 @@
+// Bot settings: the bot this one reports to on its computer, or its owner.
+import { Network } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useHostBots } from '@/lib/bot-catalog'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { BOTS_REPORTS_TO_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import type { Bot } from '../../../../../shared/bot-types'
+import { botManagers, planBotReportsTo } from '../../../../../shared/bots/bot-reporting-line'
+import { BotAvatar } from '../BotAvatar'
+import { updateBotReportsTo } from '../bot-update-reporting'
+import { SettingsInsetRow } from './BotSettingsRows'
+
+const OWNER_VALUE = '__owner__'
+
+/** Offers only what a save keeps as chosen: top-level bots that don't report to this one. */
+export function BotReportsToSelect({
+  bot,
+  bots,
+  save
+}: {
+  bot: Bot
+  /** Every bot on the same computer, this one included. */
+  bots: readonly Bot[]
+  /** null is the owner. */
+  save: (reportsTo: string | null) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const managers = botManagers(bots)
+  const manager = managers.get(bot.id)
+  const choices = bots.filter((other) => {
+    const plan = planBotReportsTo(bots, bot.id, other.id)
+    return other.id === manager?.id || (plan.ok && plan.reportsTo === other.id)
+  })
+  const hasReports = bots.some((other) => managers.get(other.id)?.id === bot.id)
+  const title = t('bots.settingsView.reportsTo', 'Reports to')
+  return (
+    <SettingsInsetRow
+      icon={<Network />}
+      title={title}
+      // The rule only: which bots moved is the host's to say, once it has saved.
+      detail={
+        hasReports
+          ? t(
+              'bots.settingsView.reportsToReportsFollow',
+              'Bots that report to it follow it to the bot you pick.'
+            )
+          : undefined
+      }
+      wrapDetail
+      wrapEnd="select"
+      end={
+        <Select
+          value={manager?.id ?? OWNER_VALUE}
+          onValueChange={(next) => save(next === OWNER_VALUE ? null : next)}
+        >
+          <SelectTrigger size="xs" className="max-w-40" aria-label={title}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={OWNER_VALUE}>
+              {t('bots.settingsView.reportsToOwner', 'You')}
+            </SelectItem>
+            {choices.map((choice) => (
+              <SelectItem key={choice.id} value={choice.id} textValue={choice.name}>
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <BotAvatar bot={choice} className="size-4 rounded-sm text-3xs" />
+                  <span className="truncate">{choice.name}</span>
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
+  )
+}
+
+/** Hidden where it could not be saved: an older host, a teammate's shared agent, or a computer with one bot. */
+export function BotReportsToRow({ bot }: { bot: Bot }): React.JSX.Element | null {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const supported = useBotHostHas(bot.hostId, BOTS_REPORTS_TO_RUNTIME_CAPABILITY)
+  const bots = useHostBots(bot.hostId)
+  if (!supported || isSharedBotHost(bot.hostId) || bots.length < 2) {
+    return null
+  }
+  // Names the reports the host says it moved, never ones worked out from the list shown here.
+  const save = async (reportsTo: string | null): Promise<void> => {
+    const moved = await updateBotReportsTo(bot, reportsTo)
+    if (moved.length > 0) {
+      toast.message(
+        t('bots.settingsView.reportsToMoved', '{{names}} moved with {{name}}.', {
+          names: new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
+            moved.map((report) => report.name)
+          ),
+          name: bot.name
+        })
+      )
+    }
+  }
+  return <BotReportsToSelect bot={bot} bots={bots} save={(reportsTo) => void save(reportsTo)} />
+}
