@@ -9,6 +9,10 @@ import {
   type FileLinkTarget
 } from '@/components/terminal-pane/links/files/terminal-file-link-target'
 import { getTerminalFileContext } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
+import {
+  hostFileLinkTargetExists,
+  isHostPathOutsideWorkspace
+} from '@/components/terminal-pane/links/files/terminal-host-file-link-existence'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import {
@@ -62,6 +66,11 @@ export function createNativeChatFileLinkExistence(
           runtimeTargetEnvironmentId(target.fileContext.target)
       ) {
         throw new Error('The workspace host changed or could not be determined')
+      }
+      // Why: an unprompted chat link must not treat a same-path file on this computer as the host's (#50825).
+      if (isHostPathOutsideWorkspace(target)) {
+        // Why: recheck must ask the host; a cache kept across asks would reuse a stale answer.
+        return hostFileLinkTargetExists(target, new Map(), null, true)
       }
       return pathExists(target.fileContext, target.absolutePath, target.isRemoteRuntimePath)
     }
