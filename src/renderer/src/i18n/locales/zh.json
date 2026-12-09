@@ -25982,7 +25982,33 @@
     "moreActions": "更多强制删除选项",
     "alwaysForceDeleteBranchesDescription": "适用于将来删除工作区后保留的分支",
     "moreBranchActions": "更多分支删除选项",
-    "alwaysForceDeleteBranches": "始终删除保留的分支"
+    "alwaysForceDeleteBranches": "始终删除保留的分支",
+    "preservedBranchDescription": "Git 无法安全删除它。",
+    "detachedCommitsWorkspaceTitle": "工作区已删除，提交已保存",
+    "detachedCommitsWorktreeTitle": "工作树已删除，提交已保存",
+    "detachedCommitsDescription": "其未推送的提交已保存在这个新分支上。",
+    "detachedCommitsNotSavedTitle": "工作区已删除，但提交未能保存",
+    "detachedCommitsNotSavedDescription": "Orca 无法将其未推送的提交保留在分支上。请使用以下命令恢复：{{command}}",
+    "copyCommitId": "复制提交 ID",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "无法删除 {{count}} 个分支",
+      "batchRow": "<branch/>：<reason/>",
+      "moreCount_other": "还有 {{count}} 项",
+      "notPending": "不再处于待删除状态。",
+      "checkedOut": "已在另一个工作树中检出。",
+      "moved": "自工作区删除后已发生变更。",
+      "hostAmbiguous": "匹配到多个主机。",
+      "projectUnavailable": "找不到项目。",
+      "runtimeUnavailable": "主机不可用。",
+      "folderWorkspace": "文件夹工作区没有 Git 分支。",
+      "missingCommit": "没有已保存的提交可供比较。",
+      "invalidName": "分支名称无效。",
+      "singleTitle": "无法删除“{{branch}}”",
+      "hostMultiplePending": "在多个主机上处于待处理状态。",
+      "unknown": "发生意外错误。",
+      "details": "详情",
+      "retry": "重试"
+    }
   },
   "workspace": {
     "branchChoice": {
