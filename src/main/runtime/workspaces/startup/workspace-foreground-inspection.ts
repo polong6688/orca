@@ -2,6 +2,9 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import { OrcaRuntimeWithListManagedWorktrees } from '../managed-workspace-operations'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isBareShellProcessName } from '../../../../shared/agent-status/process/shell-process-detection'
+import { detectAgentStatusFromTitle } from '../../../../shared/agent-status/title/agent-title-status'
+import { isTerminalForegroundObservation } from '../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { ForegroundShellProbe } from '../../orchestration/mailbox/routing/mailbox-delivery-target'
 import {
   describeLaunchedAgentHost,
@@ -42,20 +45,146 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
   }
 
   /** Mail waits while a shell is in front: the pane's agent status outlives the agent's exit.
-   *  A local daemon without per-terminal foreground observation would list every session per read. */
+   *  A local daemon without per-terminal foreground observation uses per-terminal foreground reads
+   *  rather than listing every session per read. */
   protected mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null {
-    const agent = this.getPaneTerminalAgent(ptyId)
-    const host = this.launchedAgentHost(ptyId)
-    // Windows proves only a local non-WSL shell alone; wsl.exe and SSH reads never see the agent.
-    const unprovable = host.windows
-      ? !host.shellAloneProvable
-      : !host.remote && !this.ptyController?.supportsForegroundObservation?.(ptyId)
-    if (!isTuiAgent(agent) || unprovable) {
+    if (!this.ptyController) {
       return null
     }
+    const host = this.launchedAgentHost(ptyId)
+    // Windows proves only a local non-WSL shell alone; wsl.exe and SSH reads never see the agent.
+    if (host.windows && !host.shellAloneProvable) {
+      return null
+    }
+    const incarnationId = this.ptysById.get(ptyId)?.incarnationId ?? null
     return {
-      incarnationId: this.ptysById.get(ptyId)?.incarnationId ?? null,
-      read: async () => (await this.readLaunchedAgentForeground(ptyId, agent)) === 'shell'
+      incarnationId,
+      read: () => this.probeMailForegroundShell(ptyId, host, incarnationId)
+    }
+  }
+
+  protected onDaemonForegroundChanged(ptyId: string): void {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty?.connected || !this.ptyController) {
+      return
+    }
+    const hasStaleableAgentState =
+      pty.lastExplicitAgentStatus != null ||
+      pty.lastAgentStatus !== null ||
+      pty.foregroundAgent !== null ||
+      (pty.lastOscTitle !== null && detectAgentStatusFromTitle(pty.lastOscTitle) !== null)
+    if (!hasStaleableAgentState) {
+      return
+    }
+    const host = this.launchedAgentHost(ptyId)
+    if (host.windows && !host.shellAloneProvable) {
+      return
+    }
+    void this.probeMailForegroundShell(ptyId, host, pty.incarnationId ?? null).catch(
+      () => undefined
+    )
+  }
+
+  private async probeMailForegroundShell(
+    ptyId: string,
+    host: LaunchedAgentHost,
+    expectedIncarnationId: string | null
+  ): Promise<boolean> {
+    const pty = this.ptysById.get(ptyId)
+    const controller = this.ptyController
+    if (!pty?.connected || !controller) {
+      return false
+    }
+    const titleAtBefore = pty.lastOscTitleAt
+    const explicitStatusBefore = pty.lastExplicitAgentStatus ?? null
+    let shellInFront = false
+    if (host.windows) {
+      try {
+        shellInFront = (await controller.confirmShellForeground?.(ptyId)) === true
+      } catch {
+        return false
+      }
+    } else {
+      const agent = this.getPaneTerminalAgent(ptyId)
+      const observesForeground = controller.supportsForegroundObservation?.(ptyId) === true
+      if (isTuiAgent(agent) && (host.remote || observesForeground)) {
+        shellInFront = (await this.readLaunchedAgentForeground(ptyId, agent)) === 'shell'
+      } else if (observesForeground) {
+        const observed = await this.readObservedShellForeground(
+          controller,
+          ptyId,
+          expectedIncarnationId
+        )
+        shellInFront =
+          observed !== null
+            ? observed
+            : await this.readPerTerminalForegroundShell(controller, ptyId)
+      } else {
+        shellInFront = await this.readPerTerminalForegroundShell(controller, ptyId)
+      }
+    }
+    if (this.ptysById.get(ptyId) !== pty || (pty.incarnationId ?? null) !== expectedIncarnationId) {
+      return false
+    }
+    if (
+      shellInFront &&
+      pty.lastOscTitleAt === titleAtBefore &&
+      (pty.lastExplicitAgentStatus ?? null) === explicitStatusBefore
+    ) {
+      this.clearStaleAgentStateOnReturnToShell(ptyId)
+    }
+    return shellInFront
+  }
+
+  private async readObservedShellForeground(
+    controller: NonNullable<OrcaRuntimeWithForegroundInspection['ptyController']>,
+    ptyId: string,
+    expectedIncarnationId: string | null
+  ): Promise<boolean | null> {
+    try {
+      const result = await controller.inspectProcess?.(ptyId, {
+        foregroundOnly: true,
+        ...(expectedIncarnationId ? { expectedIncarnationId } : {})
+      })
+      if (!result || result.foregroundObservation === undefined) {
+        return null
+      }
+      const observation = result.foregroundObservation
+      if (
+        !isTerminalForegroundObservation(observation) ||
+        observation.ptyId !== ptyId ||
+        (expectedIncarnationId && observation.ptyIncarnationId !== expectedIncarnationId) ||
+        observation.verdict !== 'observed'
+      ) {
+        return false
+      }
+      return (
+        observation.foregroundKind === 'shell' || isBareShellProcessName(observation.processName)
+      )
+    } catch {
+      return false
+    }
+  }
+
+  private async readPerTerminalForegroundShell(
+    controller: NonNullable<OrcaRuntimeWithForegroundInspection['ptyController']>,
+    ptyId: string
+  ): Promise<boolean> {
+    const read = await this.ptyForegroundAgent.read(ptyId)
+    if (!read || read.controller !== controller || !read.available || !read.process) {
+      return false
+    }
+    if (!isBareShellProcessName(read.process)) {
+      return false
+    }
+    if (!controller.confirmForegroundProcess) {
+      return true
+    }
+    try {
+      const confirmed = await controller.confirmForegroundProcess(ptyId)
+      return isBareShellProcessName(confirmed)
+    } catch {
+      return false
     }
   }
 

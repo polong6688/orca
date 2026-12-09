@@ -27,6 +27,7 @@ import type { TerminalTitleFactMeta } from '../../../../shared/terminal/output/t
 
 export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRuntimeWithScheduleWaitBlockedCheck {
   protected abstract retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void
+  protected abstract onDaemonForegroundChanged(ptyId: string): void
   abstract readCommandMarkForeground(
     ptyId: string,
     agent: TuiAgent
@@ -83,6 +84,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
   private applyShellCommandFinished(ptyId: string, exitCode: number | null): void {
     // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
     void this.recheckHookAgentPresenceForPty(ptyId)
+    this.clearStaleAgentStateOnReturnToShell(ptyId)
     this.retirePtyAgentLaunchAuthority(ptyId, true)
     this.recordTerminalSideEffectFact(ptyId, { kind: 'command-finished', exitCode })
     this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
@@ -110,6 +112,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
         return
       case 'foreground-changed':
         this.recordTerminalSideEffectFact(ptyId, { kind: 'foreground-changed' })
+        this.onDaemonForegroundChanged(ptyId)
     }
   }
 

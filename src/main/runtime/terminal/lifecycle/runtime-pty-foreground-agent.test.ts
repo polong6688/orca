@@ -13,13 +13,16 @@ function pane(opts: {
   foregroundNames: string[]
   scan: () => Promise<string | null>
   pendingAttach?: () => Promise<unknown> | undefined
+  onReturnToShell?: (ptyId: string) => void
 }) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RuntimePtyForegroundAgent reads only these fields of the record.
   const pty = {
     ptyId: 'pty-1',
     connected: true,
     launchAgent: null,
-    foregroundAgent: null
+    foregroundAgent: null,
+    lastOscTitleAt: null,
+    lastExplicitAgentStatus: null
   } as unknown as RuntimePtyWorktreeRecord
   const names = [...opts.foregroundNames]
   const read = vi.fn(async () => (names.length > 1 ? names.shift()! : names[0]!))
@@ -34,7 +37,8 @@ function pane(opts: {
     getPty: () => pty,
     touchSnapshot: () => {},
     finishDelayedSnapshot: () => {},
-    pendingAttach: opts.pendingAttach ?? (() => undefined)
+    pendingAttach: opts.pendingAttach ?? (() => undefined),
+    onReturnToShell: opts.onReturnToShell
   })
   return { pty, foreground, read, scan }
 }
@@ -132,5 +136,23 @@ describe.skipIf(process.platform === 'win32')('RuntimePtyForegroundAgent', () =>
     await expect(refreshed).resolves.toBe(true)
     expect(read).toHaveBeenCalledTimes(2)
     expect(pty.foregroundAgent).toBeNull()
+  })
+
+  it('notifies onReturnToShell when a tracked foreground agent transitions back to a bare shell', async () => {
+    const onReturnToShell = vi.fn()
+    const { pty, foreground } = pane({
+      foregroundNames: ['agy', 'zsh'],
+      scan: async () => null,
+      onReturnToShell
+    })
+
+    await expect(foreground.refresh('pty-1')).resolves.toBe(true)
+    expect(pty.foregroundAgent).toBe('antigravity')
+    expect(onReturnToShell).not.toHaveBeenCalled()
+
+    await expect(foreground.refresh('pty-1')).resolves.toBe(true)
+    expect(pty.foregroundAgent).toBeNull()
+    expect(onReturnToShell).toHaveBeenCalledTimes(1)
+    expect(onReturnToShell).toHaveBeenCalledWith('pty-1')
   })
 })

@@ -16,6 +16,7 @@ import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-
 import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { programStatusStateOutlivesProgram } from '../../../../shared/program-status/protocol'
+import { clearStalePtyAgentState } from './pty-shell-return-state-clear'
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
@@ -263,5 +264,34 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     if (this.liveProgramStatusFacetPtyIds.has(ptyId)) {
       this.emitTerminalAgentStatusEvents(ptyId, { payloads: [], programStatusFacet: null })
     }
+  }
+
+  /** Clear stale agent-ready title, status, and first-party report once the pane returns to a bare shell. */
+  protected clearStaleAgentStateOnReturnToShell(ptyId: string): boolean {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty) {
+      return false
+    }
+    const { cleared, statusOrDisplayChanged } = clearStalePtyAgentState({
+      pty,
+      entry: this.ptyTitleTrackersByPtyId.get(ptyId),
+      leaves: this.getLeavesForPty(ptyId),
+      paneAgent: this.getPaneTerminalAgent(ptyId)
+    })
+    if (!cleared) {
+      return false
+    }
+    this.agentStatusOscProcessorsByPtyId.delete(ptyId)
+    this.clearLiveProgramStatusFacet(ptyId)
+    this.agentPromptLifecycleByPtyId.delete(ptyId)
+    this.agentPromptPermissionSequenceByPtyId.delete(ptyId)
+    this.observeClaudeTerminalEvidence(ptyId, { kind: 'reset' })
+    if (statusOrDisplayChanged) {
+      this.onTitleAgentStatusChanged()
+    }
+    this.markPaneLiveTitlesDirty(ptyId)
+    this.mobileSessionTabsAgentStatusHeartbeat.observeSemanticTitle(ptyId)
+    this.touchMobileSessionSnapshotsForPty(ptyId)
+    return true
   }
 }

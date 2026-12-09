@@ -1,4 +1,5 @@
 import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
+import { isBareShellProcessName } from '../../../../shared/agent-status/process/shell-process-detection'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
@@ -17,6 +18,8 @@ type Dependencies = {
   finishDelayedSnapshot(ptyId: string, changed: boolean): void
   /** Main's attach of a surviving session, while in flight; it can restore the launch's agent. */
   pendingAttach(ptyId: string): Promise<unknown> | undefined
+  /** Called when a tracked foreground agent transitions back to a bare interactive shell. */
+  onReturnToShell?(ptyId: string): void
 }
 
 const NATIVE_CLAUDE_VERSION_NAME = /^\d+\.\d+\.\d+$/
@@ -169,6 +172,8 @@ export class RuntimePtyForegroundAgent {
     if (!controller || !pty?.connected || pty.launchAgent) {
       return false
     }
+    const titleAtBefore = pty.lastOscTitleAt
+    const explicitStatusBefore = pty.lastExplicitAgentStatus ?? null
     const result = await this.read(ptyId, afterTitle)
     if (!result || result.controller !== this.deps.getController() || !result.available) {
       return false
@@ -185,7 +190,17 @@ export class RuntimePtyForegroundAgent {
     ) {
       return false
     }
+    const previousAgent = pty.foregroundAgent
     pty.foregroundAgent = agent
+    if (
+      previousAgent !== null &&
+      agent === null &&
+      isBareShellProcessName(result.process) &&
+      pty.lastOscTitleAt === titleAtBefore &&
+      (pty.lastExplicitAgentStatus ?? null) === explicitStatusBefore
+    ) {
+      this.deps.onReturnToShell?.(ptyId)
+    }
     this.deps.touchSnapshot(ptyId)
     return true
   }

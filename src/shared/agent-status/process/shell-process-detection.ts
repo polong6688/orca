@@ -21,6 +21,18 @@ export function isShellProcess(processName: string): boolean {
   )
 }
 
+/** True when a non-empty foreground process name (including POSIX login `-zsh`) names a bare shell. */
+export function isBareShellProcessName(processName: string | null | undefined): boolean {
+  if (!processName) {
+    return false
+  }
+  const normalized = processName
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/^-/, '')
+  return normalized.length > 0 && isShellProcess(normalized)
+}
+
 // Git Bash has no command marks; MSYSTEM:PWD prompt repaint is its agent-to-shell signal.
 const MSYS_PROMPT_TITLE_RE = /^(?:MINGW(?:32|64)|MSYS|UCRT64|CLANG(?:32|64|ARM64)):\//
 

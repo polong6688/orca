@@ -137,6 +137,7 @@ export function createAgentStatusTracker(
     forgetStatus(): void {
       lastStatus = null
       restorableExitStatus = null
+      programActivity = null
     },
     reset(): void {
       lastStatus = null

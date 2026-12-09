@@ -208,24 +208,10 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     })
   }
 
-  /** A foreground read taken while the agent was still quitting restored the status its cleared
-   *  title had dropped; with the end proven, a title that reads as no agent drops it again. */
+  /** With the agent's end proven, clear stale title, status, and first-party state even if the
+   *  process exited (e.g. on SIGTERM) without emitting a reset OSC frame. */
   private retireStatusAfterProvenAgentExit(ptyId: string): void {
-    const pty = this.ptysById.get(ptyId)
-    const entry = this.ptyTitleTrackersByPtyId.get(ptyId)
-    const title = entry?.lastTitle
-    if (!pty || !entry || !title || pty.lastAgentStatus === null) {
-      return
-    }
-    const raw = pty.titleDisplayClear?.title ?? title.raw
-    if (this.classifyPtyTitleStatus(ptyId, raw) !== null) {
-      return
-    }
-    entry.tracker.forgetAgentStatus()
-    if (this.applyTrackedPtyTitle(ptyId, raw, title.normalized, undefined, { statusOnly: true })) {
-      this.mobileSessionTabsAgentStatusHeartbeat.observeSemanticTitle(ptyId)
-      this.touchMobileSessionSnapshotsForPty(ptyId)
-    }
+    this.clearStaleAgentStateOnReturnToShell(ptyId)
   }
 
   /** Settles the one Dispatch the PTY's worker runs, here or at its Run home; the process
