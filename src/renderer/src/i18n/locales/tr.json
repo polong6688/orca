@@ -21651,6 +21651,7 @@
         "idleCompaction": "Bağlam boştayken sıkıştırıldı",
         "harnessSwitched": "Geçiş tamamlandı: {{from}} yerine {{to}}"
       },
+      "toggleWorkspaceTerminal": "Çalışma alanı terminalini göster/gizle",
       "composer": {
         "planMode": "Planla",
         "send": "Gönder",
@@ -23817,6 +23818,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Sekmeyi Yüzen Panele Taşı",
       "TerminalContextMenu": {
         "copySessionId": "Oturum Kimliğini Kopyala",
         "copySessionIdSuccess": "Oturum Kimliği kopyalandı",
@@ -24799,6 +24801,9 @@
         "sentNotesStillListed": "Notlar gönderildi ama hâlâ listede.",
         "removeSentNotes": "Kaldır"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Çalışma alanı yüzen paneli"
     }
   },
   "dashboardPopout": {
@@ -26903,6 +26908,7 @@
       "voiceDictation": "Dikte",
       "sidebarExplorerToggle": "Gezgin bölümünü göster",
       "sidebarFocusWorktreeList": "Worktree listesine odaklan",
+      "worktreeFloatingPanelToggle": "Çalışma alanı yüzen panelini göster/gizle",
       "tabNewTerminal": "Yeni terminal sekmesi",
       "tabNewAgent": "Yeni ajan sekmesi (varsayılan ajan)",
       "tabNewBrowser": "Yeni tarayıcı sekmesi",

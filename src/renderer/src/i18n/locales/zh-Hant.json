@@ -21337,6 +21337,7 @@
         "idleCompaction": "閒置時已壓縮上下文",
         "harnessSwitched": "已從 {{from}} 切換為 {{to}}"
       },
+      "toggleWorkspaceTerminal": "顯示或隱藏工作區終端機",
       "composer": {
         "planMode": "規劃",
         "send": "傳送",
@@ -23433,6 +23434,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "將分頁移至浮動面板",
       "TerminalContextMenu": {
         "copySessionId": "複製工作階段 ID",
         "copySessionIdSuccess": "已複製工作階段 ID",
@@ -24399,6 +24401,9 @@
         "sentNotesStillListed": "備註已傳送，但仍在清單中。",
         "removeSentNotes": "移除"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "工作區浮動面板"
     }
   },
   "dashboardPopout": {
@@ -26482,6 +26487,7 @@
       "voiceDictation": "聽寫",
       "sidebarExplorerToggle": "顯示檔案總管",
       "sidebarFocusWorktreeList": "將焦點移至工作樹清單",
+      "worktreeFloatingPanelToggle": "顯示或隱藏工作區浮動面板",
       "tabNewTerminal": "新增終端機分頁",
       "tabNewAgent": "新增代理程式分頁（預設代理程式）",
       "tabNewBrowser": "新增瀏覽器分頁",

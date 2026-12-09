@@ -20486,6 +20486,7 @@
         "pendingWork": "在使用此命令之前，请等待挂起的工作和消息完成",
         "mailOwnerUnconfirmed": "Orca 无法确认此消息是否仍是发给此聊天的"
       },
+      "toggleWorkspaceTerminal": "切换工作区终端",
       "composer": {
         "planMode": "规划",
         "send": "发送",
@@ -22637,6 +22638,7 @@
       "startSessionSentence": "开始会话"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "将标签页移至浮动面板",
       "TerminalContextMenu": {
         "copySessionId": "复制会话 ID",
         "copySessionIdSuccess": "已复制会话 ID",
@@ -23753,6 +23755,9 @@
         "sentNotesStillListed": "备注已发送，但仍在列表中。",
         "removeSentNotes": "移除"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "工作区浮动面板"
     }
   },
   "dashboardPopout": {
@@ -26551,6 +26556,7 @@
       "voiceDictation": "听写",
       "sidebarExplorerToggle": "显示资源管理器",
       "sidebarFocusWorktreeList": "聚焦工作树列表",
+      "worktreeFloatingPanelToggle": "切换工作区浮动面板",
       "tabNewTerminal": "新建终端标签页",
       "tabNewAgent": "新建智能体标签页（默认智能体）",
       "tabNewBrowser": "新建浏览器标签页",

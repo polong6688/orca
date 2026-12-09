@@ -22571,6 +22571,7 @@
         "compactionTokensBefore": "from {{before}} tokens",
         "compactionTokensAfter": "now {{after}} tokens"
       },
+      "toggleWorkspaceTerminal": "Toggle workspace terminal",
       "composer": {
         "send": "Send",
         "planMode": "Plan",
@@ -24905,6 +24906,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Move Tab to Floating Panel",
       "TerminalContextMenu": {
         "copySessionId": "Copy Session ID",
         "copySessionIdSuccess": "Session ID copied",
@@ -25971,6 +25973,9 @@
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
       "statusUnavailable": "Unavailable"
+    },
+    "worktreeFloatingPanel": {
+      "label": "Workspace floating panel"
     }
   },
   "dashboardPopout": {
@@ -28489,6 +28494,7 @@
       "voiceDictation": "Dictation",
       "sidebarExplorerToggle": "Show Explorer",
       "sidebarFocusWorktreeList": "Focus worktree list",
+      "worktreeFloatingPanelToggle": "Toggle workspace floating panel",
       "tabNewTerminal": "New terminal tab",
       "tabNewAgent": "New agent tab (default agent)",
       "tabNewBrowser": "New browser tab",

@@ -20581,6 +20581,7 @@
         "pendingWork": "このコマンドを使用する前に、保留中の作業とメッセージが完了するまで待ってください。",
         "notDoneGoalChangeIncomplete": "目標の変更を完了できませんでした。チャットを確認してください。"
       },
+      "toggleWorkspaceTerminal": "ワークスペースのターミナルの切り替え",
       "composer": {
         "planMode": "計画",
         "send": "送信",
@@ -22734,6 +22735,7 @@
       "startSessionSentence": "セッションを開始"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "タブをフローティングパネルへ移動",
       "TerminalContextMenu": {
         "copySessionId": "セッション ID をコピー",
         "copySessionIdSuccess": "セッション ID をコピーしました",
@@ -23726,6 +23728,9 @@
         "sentNotesStillListed": "メモを送信しましたが、リストに残っています。",
         "removeSentNotes": "削除"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "ワークスペースのフローティングパネル"
     }
   },
   "dashboardPopout": {
@@ -26455,6 +26460,7 @@
       "voiceDictation": "ディクテーション",
       "sidebarExplorerToggle": "エクスプローラを表示",
       "sidebarFocusWorktreeList": "ワークツリーリストにフォーカス",
+      "worktreeFloatingPanelToggle": "ワークスペースのフローティングパネルの切り替え",
       "tabNewTerminal": "新規ターミナルタブ",
       "tabNewAgent": "新規 Agent タブ（デフォルト Agent）",
       "tabNewBrowser": "新規ブラウザタブ",

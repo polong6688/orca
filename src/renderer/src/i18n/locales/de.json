@@ -21641,6 +21641,7 @@
         "idleCompaction": "Kontext im Leerlauf komprimiert",
         "harnessSwitched": "Von {{from}} zu {{to}} gewechselt"
       },
+      "toggleWorkspaceTerminal": "Workspace-Terminal ein-/ausblenden",
       "composer": {
         "send": "Senden",
         "planMode": "Planen",
@@ -23807,6 +23808,7 @@
       }
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Tab in schwebendes Panel verschieben",
       "TerminalContextMenu": {
         "copySessionId": "Sitzungs-ID kopieren",
         "copySessionIdSuccess": "Sitzungs-ID kopiert",
@@ -24789,6 +24791,9 @@
         "sentNotesStillListed": "Notizen gesendet, aber noch in der Liste.",
         "removeSentNotes": "Entfernen"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Schwebendes Workspace-Panel"
     }
   },
   "dashboardPopout": {
@@ -27105,6 +27110,7 @@
       "voiceDictation": "Diktieren",
       "sidebarExplorerToggle": "Datei-Explorer anzeigen",
       "sidebarFocusWorktreeList": "Worktree-Liste fokussieren",
+      "worktreeFloatingPanelToggle": "Schwebendes Workspace-Panel ein-/ausblenden",
       "tabNewTerminal": "Neuen Terminal-Tab öffnen",
       "tabNewAgent": "Neuen Agenten-Tab öffnen (Standardagent)",
       "tabNewBrowser": "Neuen Browser-Tab öffnen",

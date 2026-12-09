@@ -21395,6 +21395,7 @@
         "pendingWork": "Attendez la fin du travail et des messages en attente avant d'utiliser cette commande.",
         "notDoneGoalChangeIncomplete": "Impossible de terminer la modification de l’objectif. Consultez le chat."
       },
+      "toggleWorkspaceTerminal": "Afficher/masquer le terminal de l’espace de travail",
       "composer": {
         "planMode": "Planifier",
         "imageUnavailable": "Aperçu indisponible",
@@ -23838,6 +23839,7 @@
       "useKnownId": "Utiliser l’identifiant utilisateur connu « {{value0}} »"
     },
     "terminalPane": {
+      "moveTabToFloatingPanel": "Déplacer l'onglet vers le panneau flottant",
       "TerminalContextMenu": {
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",
@@ -24841,6 +24843,9 @@
         "sentNotesStillListed": "Notes envoyées, mais toujours dans la liste.",
         "removeSentNotes": "Retirer"
       }
+    },
+    "worktreeFloatingPanel": {
+      "label": "Panneau flottant de l’espace de travail"
     }
   },
   "dashboardPopout": {
@@ -27283,6 +27288,7 @@
       "voiceDictation": "Dictée",
       "sidebarExplorerToggle": "Afficher l'explorateur",
       "sidebarFocusWorktreeList": "Placer le focus sur la liste des worktrees",
+      "worktreeFloatingPanelToggle": "Afficher/masquer le panneau flottant de l’espace de travail",
       "tabNewTerminal": "Nouvel onglet de terminal",
       "tabNewAgent": "Nouvel onglet d'agent (agent par défaut)",
       "tabNewBrowser": "Nouvel onglet de navigateur",
