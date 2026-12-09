@@ -2,6 +2,7 @@
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import type { RpcContext } from '../core'
@@ -18,6 +19,8 @@ import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
+import { InvalidArgumentError } from '../core'
+import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-selection'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
@@ -32,6 +35,24 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.projectSecretGrants !== undefined
   ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  }
+  if (u.claudeAccountId !== undefined) {
+    // Same trust as `orca account select`: anyone running orca on this computer, the owner's
+    // terminal or an agent's, may set it. A teammate the bot is shared with never bills its owner.
+    if (botShareScopeOf(context)) {
+      throw new InvalidArgumentError(
+        "Only the bot's owner changes which Claude account it runs on."
+      )
+    }
+    const accounts = context.runtime.requireStore().getSettings().claudeManagedAccounts ?? []
+    const account = u.claudeAccountId
+      ? findClaudeAccount({ claudeManagedAccounts: accounts }, u.claudeAccountId)
+      : null
+    if (u.claudeAccountId && (!account || account.managedAuthRuntime === 'wsl')) {
+      throw new InvalidArgumentError(
+        'No saved Claude account on this computer has that id. Run `orca account list --agent claude`.'
+      )
+    }
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }

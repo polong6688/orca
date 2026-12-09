@@ -10,6 +10,9 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
+// Widens the resolver's optional sessionId (a catalog read has none) without a type assertion.
+const NO_SESSION: string | null = null
+
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
   protected structuredAgentAccountHomeResolver(
@@ -22,12 +25,13 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!registration) {
       return null
     }
-    return async ({ launchEnv, location }, permissionMode?: string) =>
+    return async ({ launchEnv, location, sessionId = NO_SESSION }, permissionMode?: string) =>
       registration.resolveAccountHome(
         {
           launchEnv,
           location: location ?? null,
           purpose,
+          ...(sessionId ? { sessionId } : {}),
           ...(permissionMode ? { permissionMode } : {}),
           workspacePath:
             purpose === 'launch'
@@ -80,7 +84,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
       beforeFirstTurn ? 'catalog' : purpose
     )
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
-    return (await read?.({ launchEnv, location })) ?? null
+    return (await read?.({ launchEnv, location, sessionId: record.sessionId })) ?? null
   }
 
   /** This desktop selects the real System Default for Codex now: no managed account, and the
@@ -119,7 +123,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     const prepare = this.structuredAgentAccountHomeResolver(provider, '', 'launch', launchDirectory)
     await this.accounts.prepareHostAgentLaunch(provider)
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
-    return (await prepare?.({ launchEnv, location })) ?? null
+    return (await prepare?.({ launchEnv, location, sessionId: record.sessionId })) ?? null
   }
 
   /** Resolve account home through this host's agent registration when reading catalogs or switching harnesses. */

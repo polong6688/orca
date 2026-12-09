@@ -39,6 +39,11 @@ export type ClaudeStructuredLaunch = {
   envToDelete?: readonly string[]
   claudeConfigDir: string
   accountRecipe?: ClaudeAccountRecipe
+  /** The account a kept agent runs on: published instead when that agent is reattached. */
+  keptAccountRecipe?: ClaudeAccountRecipe
+  /** Refuses a fresh spawn when the kept agent this launch reattaches to is gone: the history is
+   *  in an account the prepared home cannot read. */
+  freshSpawnRefusal?: Error
   providerSessionId: string
   /** The previous head leaf, carried into the publication link; never a resume argument. */
   resumeLeafUuid: string | null
