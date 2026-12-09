@@ -45,6 +45,8 @@ import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
+import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
+import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -64,6 +66,7 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
+  mcpApps?: ClaudeMcpAppCapture
 }
 
 export function journalClaudeStream(
@@ -228,9 +231,18 @@ export function journalClaudeMessage(
     }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const resultBody = claudeToolBody({ tool, result })
-    ctx.sink.appendItem(resultIdentity, resultBody, {
-      ...stamp(resultIdentity, resultBody),
-      lifecycle: true
+    const resultOptions = stamp(resultIdentity, resultBody)
+    ctx.sink.appendItem(resultIdentity, resultBody, { ...resultOptions, lifecycle: true })
+    // One result per frame names its own `tool_use_result`; otherwise the row's text stands in.
+    const toolUseResult =
+      results.length === 1 && message.tool_use_result !== undefined
+        ? message.tool_use_result
+        : result.output
+    ctx.mcpApps?.observe(tool, toolUseResult, result.failed, (mcpApp) => {
+      const withApp = { ...resultBody, mcpApp }
+      // Stamped again: a subagent's attribution may have settled, or still be pending, since then.
+      const options = stamp(resultIdentity, withApp, resultOptions.turnScope)
+      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options)
     })
     if (
       results.length === 1 &&
