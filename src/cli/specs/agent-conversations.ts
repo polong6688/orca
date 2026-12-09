@@ -30,6 +30,19 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca agent show orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
   },
   {
+    path: ['agent', 'focus'],
+    summary: 'Bring an open agent (chat or terminal) to the front of Orca, by its Orca session ID',
+    usage: 'orca agent focus <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
+      'A chat is reopened if its tab was closed; the window switches to it when it would for a focused launch, which a paired caller does not get. A terminal agent switches to its live pane; one that is asleep or closed has none and is refused.',
+      'Reports whether the Orca window actually moved; a paired caller that only gets the chat on its own view is told so.'
+    ],
+    examples: ['orca agent focus orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595']
+  },
+  {
     path: ['agent', 'read'],
     summary: 'Read what an agent said, by its Orca session ID',
     usage: 'orca agent read <id> [--limit <n>] [--json]',
