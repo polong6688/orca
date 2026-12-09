@@ -1,3 +1,5 @@
+import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
+import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import { watchHookRowsForCrews } from '../orchestration/crew/crew-changes'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import { worktreesUnderHomes } from '../../bots/bot-handed-workspaces'
@@ -40,6 +42,11 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/s
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
 import { isOwnerFiled } from '../terminal/records/pty-audience'
+import { AgentStatusSubscriptions } from '../agent-status-events/agent-status-subscriptions'
+import {
+  forwardCliAgentStatus,
+  forwardCliTitleStatus
+} from '../agent-status-events/cli-agent-status-projection'
 import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
@@ -128,6 +135,17 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
 
   protected onTitleAgentStatusChanged(): void {
     this.worktreeRowsChanges?.changed()
+  }
+  protected onLiveTitleAgentStatusChanged(
+    pty: RuntimePtyWorktreeRecord,
+    status: AgentStatus,
+    observedAt: number
+  ): void {
+    forwardCliTitleStatus(this.agentStatusEvents, pty, status, observedAt, () => {
+      const handle =
+        this.handleByPtyId.get(pty.ptyId) ?? this.handleByPtyIncarnation.get(pty.ptyId)?.handle
+      return handle && this.handles.get(handle)?.ptyId === pty.ptyId ? handle : undefined
+    })
   }
 
   /** The connector seam; null (no store) refuses every connector call. */
@@ -290,6 +308,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     )
   }
 
+  readonly agentStatusEvents = new AgentStatusSubscriptions()
+
   /** Attach after higher layers subscribe; also drive generated tab titles. */
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
     // Attach connector watches at hook-store startup, before any connector call.
@@ -309,7 +329,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     const detachTitles = subscribe
       ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
       : () => {}
+    const detachEvents = subscribe?.((event) => forwardCliAgentStatus(this, event))
     return () => {
+      detachEvents?.()
+      this.agentStatusEvents.clear()
       detachCrew()
       detachRows()
       this.crewChanges.notify(new Set(['status', 'names']))
