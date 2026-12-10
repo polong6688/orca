@@ -2813,6 +2813,7 @@
       "compact": "Kompakt",
       "detailed": "Detailliert",
       "fullList": "Vollständige Liste",
+      "agentLastResponse": "Letzte Antwort des Agenten",
       "githubIssues": "GitHub-Issues",
       "githubTicket": "GitHub-Ticket",
       "host": "Host",
