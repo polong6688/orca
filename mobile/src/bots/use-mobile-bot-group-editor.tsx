@@ -162,6 +162,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           onClose={() => setDeleting(null)}
           onDeleted={changed}
           onError={setDeleteFailure}
+          hostName={controller.hostDisplay.title}
         />
       ) : null}
       <ConfirmModal
