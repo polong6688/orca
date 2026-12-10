@@ -4,6 +4,7 @@ import { hasAntigravityIdleComposerBody } from '../../../../shared/terminal/inpu
 import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
+import { readVibeComposerDraft } from '../../../../shared/terminal/input/vibe-composer-draft'
 import {
   detectTerminalComposerDraft,
   readTerminalComposerTypedText,
@@ -169,6 +170,11 @@ export function readAgentComposerDraftFromScreen(
   if (agent === 'pi') {
     const piDraft = readPiComposerDraft(context)
     return piDraft === null ? screen.draft : piDraft || undefined
+  }
+  if (agent === 'mistral-vibe') {
+    // Why: Vibe's `> ` composer has no ❯ glyph, so the shared projection cannot see a held paste (#56913).
+    const vibeDraft = readVibeComposerDraft(context)
+    return vibeDraft === null ? screen.draft : vibeDraft || undefined
   }
   if (agent === 'opencode' || agent === 'opencode2') {
     return (context && readOpenCodeComposerDraft(context)) ?? undefined
