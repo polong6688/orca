@@ -11,6 +11,7 @@ import { AcpRpcError } from '../transport/acp-errors'
 import { ACP_FORM_ELICITATION_METHOD, acpFormElicitationPresentation } from './acp-form-elicitation'
 import { acpUrlElicitationPresentation, isAcpUrlElicitation } from './acp-url-elicitation'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
+import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   isAgentJournalPromptIntent
@@ -25,6 +26,14 @@ export function acpPermissionPresentation(
   if (!request) {
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
+  return acpPermissionPresentationFromRequest(request, description)
+}
+
+/** Same, for a caller that already parsed the request. */
+export function acpPermissionPresentationFromRequest(
+  request: RequestPermissionRequest,
+  description?: string
+): AcpRequestPresentation {
   const { toolCall, options } = request
   return {
     body: {
