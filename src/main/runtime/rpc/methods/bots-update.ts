@@ -20,7 +20,7 @@ import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
-  if (params.updates.slackMirror !== undefined) {
+  if (params.updates.slackMirror !== undefined || params.updates.slackProgress !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
   const u = params.updates
