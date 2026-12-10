@@ -24,6 +24,11 @@ const BotLinearSetupDialog = lazy(() =>
     default: module.BotLinearSetupDialog
   }))
 )
+const BotLarkSetupDialog = lazy(() =>
+  import('./lark/BotLarkSetupDialog').then((module) => ({
+    default: module.BotLarkSetupDialog
+  }))
+)
 const GoogleAccountsDialog = lazy(() =>
   import('./google/GoogleAccountsChoice').then((module) => ({
     default: module.GoogleAccountsDialog
@@ -105,6 +110,13 @@ export function useConnectorSetup(bot: Bot): {
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'linear' : null)}
+        />
+      ) : null}
+      {setupOpen === 'lark' ? (
+        <BotLarkSetupDialog
+          bot={bot}
+          open
+          onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
         />
       ) : null}
       {setupOpen === 'google-accounts' ? (
