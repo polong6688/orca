@@ -156,12 +156,15 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     expect(getForegroundProcess).toHaveBeenCalledTimes(1)
     expect(delivered).toHaveLength(1)
     expect(receipt.preamble).toBe(delivered[0])
+    expect(receipt.preamble).toContain(
+      `orca-dev orchestration dispatch-show --environment local --task ${task.id}`
+    )
     const bypassSection = receipt.preamble.slice(
       receipt.preamble.indexOf('=== CLI COMMANDS ==='),
       receipt.preamble.indexOf('```sh')
     )
     expect(bypassSection).toContain(
-      'Run only these `orca-dev orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`)'
+      'Run only these `orca-dev orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`, `dispatch-show`)'
     )
     expect(bypassSection).toContain('with the terminal sandbox bypassed (`BypassSandbox: true`)')
     expect(bypassSection).not.toContain('such as')
@@ -403,7 +406,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       packaged.indexOf('```sh')
     )
     expect(bypassSection).toContain(
-      'Run only these `orca orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`)'
+      'Run only these `orca orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`, `dispatch-show`)'
     )
     expect(bypassSection).not.toContain('such as')
     expect(bypassSection).not.toContain('Run `orca` commands')
@@ -444,7 +447,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       runsInAntigravity: true
     })
     expect(dev).toContain(
-      'Run only these `orca-dev orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`)'
+      'Run only these `orca-dev orchestration` commands (`check`, `ask`, `send`, `task-update`, `reply`, `dispatch-show`)'
     )
     expect(dev).not.toContain('Run `orca-dev` commands')
   })
