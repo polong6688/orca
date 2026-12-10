@@ -52,9 +52,22 @@ export class RelayProviderHookNormalization {
     if (normalized?.restatesClientRow) {
       return normalized
     }
-    const previous = normalized ? state.lastStatusByPaneKey.get(normalized.paneKey) : undefined
+    const previousRows =
+      source === 'antigravity' ? canonical.lastStatusByPaneKey : state.lastStatusByPaneKey
+    const previous = normalized ? previousRows.get(normalized.paneKey) : undefined
+    // An agy process can switch conversations; pathless follow-up hooks retain the last confirmed root.
+    const continuesAntigravityRoot =
+      source === 'antigravity' &&
+      previous?.providerSession &&
+      !previous.agentPresence?.ended &&
+      (!normalized?.statusAdmissionSession ||
+        normalized.statusAdmissionSession === previous.providerSession.id) &&
+      !hasOtherAgentProcessOwner(previous.agentPresence, {
+        agent: source,
+        process: normalized?.agentPresence?.process
+      })
     const event =
-      normalized && source === 'codex'
+      normalized && (source === 'codex' || continuesAntigravityRoot)
         ? retainHookRootContext(
             normalized,
             previous && sameAgentStatusTerminalOwner(previous, normalized) ? previous : undefined,

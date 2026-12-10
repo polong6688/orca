@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import type { HookListenerState } from '../../listener-state'
 import { readLastUserPromptFromTranscriptAsync } from '../../transcript-lines'
+import type { AntigravityConversationPresence } from './antigravity-presence-lock'
 
 export type AntigravityTranscriptOrigin = 'root' | 'child' | 'unknown'
 
@@ -134,6 +135,7 @@ export type PrefetchedAntigravityTranscriptReads = {
   userPrompts: Map<string, string | undefined>
   /** Present only when the caller requested Stop-reply prefetching (e.g. relay spool replay). */
   stopReplies?: Map<string, string | undefined>
+  conversationPresence?: { id: string; kind: AntigravityConversationPresence }
 }
 
 let prefetched: PrefetchedAntigravityTranscriptReads | undefined
@@ -192,4 +194,11 @@ export function prefetchedAntigravityStopReply(
         ? prefetched.stopReplies.get(transcriptPath)
         : undefined
   }
+}
+
+export function prefetchedAntigravityConversationPresence(
+  id: string | undefined
+): AntigravityConversationPresence | undefined {
+  const evidence = prefetched?.conversationPresence
+  return evidence && evidence.id === id ? evidence.kind : undefined
 }

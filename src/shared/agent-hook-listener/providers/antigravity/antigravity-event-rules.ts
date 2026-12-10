@@ -13,55 +13,57 @@ export const isAntigravityConversationUuid = (value: string | undefined): value 
 export function resolveAntigravityPaneSession<T extends { key: string; id: string }>(
   eventName: unknown,
   origin: AntigravityTranscriptOrigin,
-  providerSession: T
+  providerSession: T,
+  holdsPresenceLock = false
 ): T | { key: T['key']; id: string } | null {
   if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
     return isAntigravityConversationUuid(providerSession.id)
       ? { key: providerSession.key, id: providerSession.id }
       : null
   }
-  return origin === 'root' ? providerSession : null
+  if (origin === 'root') {
+    return providerSession
+  }
+  // Presence lock proves the conversation ID, not that the hook's transcript path is resumable.
+  return origin === 'unknown' && holdsPresenceLock
+    ? { key: providerSession.key, id: providerSession.id }
+    : null
 }
 
-export function isAntigravityChildConversationHook(
+export function classifyAntigravityConversationHook(
   hookPayload: Record<string, unknown>,
   conversationId: string | undefined,
   knownRootId: string | undefined,
   existingWork: AntigravityChildWork | undefined,
   transcriptOrigin: AntigravityTranscriptOrigin
-): boolean {
+): 'child' | 'root' | 'unknown' {
   const parentConversationId = readFirstString(hookPayload, [
     'parentConversationId',
     'parent_conversation_id'
   ])
   if (parentConversationId && parentConversationId !== conversationId) {
-    return true
+    return 'child'
   }
   const rootConversationId = readFirstString(hookPayload, [
     'rootConversationId',
     'root_conversation_id'
   ])
   if (rootConversationId && conversationId && rootConversationId !== conversationId) {
-    return true
+    return 'child'
   }
   if (conversationId && existingWork?.openSubagents?.has(conversationId)) {
-    return true
+    return 'child'
   }
   if (knownRootId && conversationId && conversationId === knownRootId) {
-    return false
+    return 'root'
   }
-  if (transcriptOrigin === 'child') {
-    return true
+  if (transcriptOrigin !== 'unknown') {
+    return transcriptOrigin
   }
-  if (transcriptOrigin === 'root') {
-    return false
-  }
-  return Boolean(
-    knownRootId &&
-    conversationId &&
-    conversationId !== knownRootId &&
-    !readFirstString(hookPayload, ['lastUserInput'])
-  )
+  // Unknown conversation without user input may be /btw or a subagent; wait for origin evidence.
+  return knownRootId && conversationId && !readFirstString(hookPayload, ['lastUserInput'])
+    ? 'unknown'
+    : 'root'
 }
 
 export function isAntigravityStopStillBusy(hookPayload: Record<string, unknown>): boolean {

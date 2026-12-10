@@ -9,7 +9,7 @@ import {
 } from '../../transcript-reader'
 import {
   ANTIGRAVITY_TUI_CONVERSATION_EVENT,
-  isAntigravityChildConversationHook,
+  classifyAntigravityConversationHook,
   isAntigravityStopFailed,
   isAntigravityStopStillBusy
 } from './antigravity-event-rules'
@@ -25,6 +25,10 @@ import {
   type AntigravityTranscriptOrigin,
   type PrefetchedAntigravityTranscriptReads
 } from './antigravity-transcript-prefetch-scope'
+import {
+  probeAntigravityConversationPresence,
+  resolveAntigravityKnownRootId
+} from './antigravity-presence-lock'
 
 // Why: longer than multi-second AV opens so a slow open completes cleanly, while a hung open cannot stall a pane forever.
 const HOOK_PREFETCH_MAX_MS = 20_000
@@ -88,51 +92,72 @@ export async function prefetchAntigravityHookTranscriptReads(
   if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
     return reads
   }
-  const transcriptPath = readFirstString(payload, ['transcriptPath', 'transcript_path'])
-  if (!transcriptPath) {
-    return reads
-  }
-  const wanted = () => !reads.closed && !signal?.aborted
-  const slotOptions = { path: transcriptPath, signal, state }
-  let origin: AntigravityTranscriptOrigin | undefined =
-    state.antigravityTranscriptCache.origins.get(transcriptPath)
-  if (origin === undefined && wanted()) {
-    const firstRecord = await readCoalescedOrigin(
-      transcriptPath,
-      paneKey,
-      wanted,
-      (keepReading) => readFirstTranscriptRecordAsync(transcriptPath, keepReading),
-      undefined,
-      slotOptions
-    )
-    origin = classifyAndCacheAntigravityTranscriptOrigin(state, transcriptPath, firstRecord)
-  }
-  const resolvedOrigin = origin ?? 'unknown'
-  reads.origins.set(transcriptPath, resolvedOrigin)
-
-  if (!wanted()) {
-    return reads
-  }
-  if (!eventName || !ANTIGRAVITY_STATUS_EVENTS.has(eventName)) {
-    return reads
-  }
   const conversationId = readFirstString(payload, ['conversationId', 'conversation_id'])
+  const transcriptPath = readFirstString(payload, ['transcriptPath', 'transcript_path'])
+  const wanted = () => !reads.closed && !signal?.aborted
+  let resolvedOrigin: AntigravityTranscriptOrigin = 'unknown'
+  if (transcriptPath) {
+    const slotOptions = { path: transcriptPath, signal, state }
+    let origin: AntigravityTranscriptOrigin | undefined =
+      state.antigravityTranscriptCache.origins.get(transcriptPath)
+    if (origin === undefined && wanted()) {
+      const firstRecord = await readCoalescedOrigin(
+        transcriptPath,
+        paneKey,
+        wanted,
+        (keepReading) => readFirstTranscriptRecordAsync(transcriptPath, keepReading),
+        undefined,
+        slotOptions
+      )
+      origin = classifyAndCacheAntigravityTranscriptOrigin(state, transcriptPath, firstRecord)
+    }
+    resolvedOrigin = origin ?? 'unknown'
+    reads.origins.set(transcriptPath, resolvedOrigin)
+  }
+
+  if (!wanted() || !eventName || !ANTIGRAVITY_STATUS_EVENTS.has(eventName)) {
+    return reads
+  }
   const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
-  const lastStatus = state.lastStatusByPaneKey.get(paneKey)
-  const knownRootId =
-    existingWork?.subagentParent ??
-    (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined)
-  if (
-    isAntigravityChildConversationHook(
-      payload,
-      conversationId,
+  const knownRootId = resolveAntigravityKnownRootId(state, paneKey)
+  const role = classifyAntigravityConversationHook(
+    payload,
+    conversationId,
+    knownRootId,
+    existingWork,
+    resolvedOrigin
+  )
+  if (role === 'child') {
+    return reads
+  }
+  if (conversationId && knownRootId && conversationId !== knownRootId && wanted()) {
+    const presence = await probeAntigravityConversationPresence({
+      state,
+      paneKey,
       knownRootId,
-      existingWork,
-      resolvedOrigin
-    )
+      conversationId,
+      transcriptPath,
+      agentProcess: envelope.agentProcess,
+      wanted,
+      signal
+    })
+    if (!wanted()) {
+      return reads
+    }
+    if (presence) {
+      reads.conversationPresence = { id: conversationId, kind: presence }
+    }
+    if (presence === 'side') {
+      return reads
+    }
+  }
+  if (
+    !transcriptPath ||
+    (role === 'unknown' && reads.conversationPresence?.kind !== 'foreground')
   ) {
     return reads
   }
+  const slotOptions = { path: transcriptPath, signal, state }
   if (
     eventName !== 'PreInvocation' &&
     eventName !== 'Stop' &&

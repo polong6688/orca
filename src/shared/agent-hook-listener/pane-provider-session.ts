@@ -28,6 +28,7 @@ import {
 import {
   antigravityTranscriptReadsPrefetched,
   classifyAndCacheAntigravityTranscriptOrigin,
+  prefetchedAntigravityConversationPresence,
   prefetchedAntigravityTranscriptOrigin,
   type AntigravityTranscriptOrigin
 } from './providers/antigravity/antigravity-transcript-prefetch-scope'
@@ -144,14 +145,12 @@ function readPaneProviderSession(
     }
   }
   if (source === 'antigravity') {
-    const resolved = resolveAntigravityPaneSession(
+    return resolveAntigravityPaneSession(
       eventName,
       antigravityTranscriptOrigin,
-      providerSession
+      providerSession,
+      prefetchedAntigravityConversationPresence(providerSession.id) === 'foreground'
     )
-    if (!resolved || eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
-      return resolved
-    }
   }
   const continued = continuedProviderSession(
     state,
