@@ -1,6 +1,10 @@
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import { buildProjectGroupChildIndex } from '../../../../src/shared/project/groups/project-groups'
+import {
+  nameSearchMatches,
+  type NameSearchQuery
+} from '../../../../src/shared/palette-match/name-search-match'
 import type { SectionRepo, Worktree } from './workspace-list-types'
 
 export const EMPTY_COLLAPSED_GROUPS: ReadonlySet<string> = new Set()
@@ -14,7 +18,7 @@ export type ProjectGroupSearchScope = {
 export function buildProjectGroupSearchScope(
   projectGroups: readonly ProjectGroup[],
   repos: readonly SectionRepo[],
-  query: string
+  query: NameSearchQuery | null
 ): ProjectGroupSearchScope {
   if (!query || projectGroups.length === 0) {
     return { matchedGroupIds: EMPTY_MATCHED_GROUP_IDS, matchesRow: undefined }
@@ -22,7 +26,7 @@ export function buildProjectGroupSearchScope(
   const matchedGroupIds = new Set<string>()
   let childIndex: ReturnType<typeof buildProjectGroupChildIndex> | undefined
   for (const group of projectGroups) {
-    if (matchedGroupIds.has(group.id) || !group.name.toLowerCase().includes(query)) {
+    if (matchedGroupIds.has(group.id) || !nameSearchMatches(query, [group.name])) {
       continue
     }
     childIndex ??= buildProjectGroupChildIndex(projectGroups)
