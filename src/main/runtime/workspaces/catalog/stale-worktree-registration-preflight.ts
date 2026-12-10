@@ -24,6 +24,11 @@ import {
 } from '../task-folder/project-worktree-companion-cleanup'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from '../removal/runtime-worktree-removal-target'
 import { isLocalRuntimeWorktreePathMissing } from './runtime-worktree-filesystem'
+import {
+  assertNoWorktreeResidentProcesses,
+  type WorkspaceProcessesPolicy
+} from '../../../workspaces/removal/worktree-resident-processes'
+import { storedRemovedCheckoutPaths } from '../task-folder/removed-checkout-paths'
 
 export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   store: RuntimeStore
@@ -38,6 +43,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   force: boolean
   isArchive: boolean
   requireMissingCheckout?: boolean
+  workspaceProcesses?: WorkspaceProcessesPolicy
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys: () => Promise<void>
   rememberPreservedBranch: (result: RemoveWorktreeResult) => void
@@ -70,6 +76,17 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.registeredWorktree.path,
     args.force,
     args.removalHostId
+  )
+  // The checkout is missing, but its Git companions are still deleted below.
+  await assertNoWorktreeResidentProcesses(
+    storedRemovedCheckoutPaths(
+      args.store,
+      args.removalTarget.id,
+      args.registeredWorktree.path,
+      args.removalHostId
+    ),
+    args.workspaceProcesses ?? {},
+    'remote'
   )
   const gate = await args.acquireWatcherRemoval(args.registeredWorktree.path)
   let removalCompleted = false

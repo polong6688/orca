@@ -29,10 +29,7 @@ import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/wo
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import {
-  assertStoredWorktreeCompanionsClean,
-  cleanupStoredWorktreeCompanions
-} from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
@@ -50,6 +47,8 @@ import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 import { rememberPreservedBranchCleanupTarget } from './preserved-branch-cleanup'
 import {
+  assertLocalCheckoutsRemovable,
+  assertNoProcessesInRemovedCheckouts,
   removeDeletedCheckoutMetadataAndTransientState,
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
@@ -163,13 +162,7 @@ export async function executeWorktreeRemoval(
           removedMeta &&
           (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localWorktreeGitOptions)))))
   ) {
-    await assertStoredWorktreeCompanionsClean(
-      store,
-      args.worktreeId,
-      canonicalWorktreePath,
-      args.force,
-      removalHostId
-    )
+    await assertLocalCheckoutsRemovable(store, args, canonicalWorktreePath, removalHostId)
     const removalGate = await runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
     let removalCompleted = false
     let removalResult: RemoveWorktreeResult
@@ -257,6 +250,8 @@ export async function executeWorktreeRemoval(
     ) {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
+      // The hook can change the checkout, and a refused delete must leave it as it was.
+      await assertNoProcessesInRemovedCheckouts(store, args, canonicalWorktreePath, removalHostId)
       await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
         const result = await runHook(
           'archive',

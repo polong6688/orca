@@ -130,8 +130,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           cleanupHostId,
           removalHostId,
           repo,
-          force,
-          archive: { runHooks, allowFailedArchiveHook }
+          requested: { ...options, runHooks, allowFailedArchiveHook }
         })
         if (orphanOrFolderResult) {
           return orphanOrFolderResult
@@ -194,6 +193,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             force,
             allowUnverifiedPtyStop,
             requireMissingCheckout: options.requireMissingCheckout,
+            workspaceProcesses: options,
             route,
             localOptions: localWorktreeGitOptions,
             store,
@@ -220,6 +220,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           force,
           isArchive: Boolean(options.archive),
           requireMissingCheckout: options.requireMissingCheckout,
+          workspaceProcesses: options,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
           stopPtys: () => stopPtys(),
           rememberPreservedBranch: (result) =>
@@ -255,6 +256,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           runHooks,
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
+          workspaceProcesses: options,
           deleteBranch,
           verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch,
           isArchive: Boolean(options.archive),

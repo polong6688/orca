@@ -1,3 +1,4 @@
+import { assertNoWorktreeResidentProcesses } from '../../workspaces/removal/worktree-resident-processes'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import type { RepoWorktreeRowDeps } from './catalog/repo-worktree-row-resolution'
 import type {
@@ -133,7 +134,9 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
               stopPtys: () =>
                 this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
                   allowUnverifiedStop: allowUnverifiedPtyStop
-                })
+                }),
+              assertNoResidentProcesses: (path) =>
+                assertNoWorktreeResidentProcesses(path, options, 'remote')
             }),
           options.force,
           options.deleteBranch

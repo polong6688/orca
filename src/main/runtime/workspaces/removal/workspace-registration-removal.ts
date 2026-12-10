@@ -6,6 +6,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { WorktreeTeardownRuntime } from './worktree-teardown'
 import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
+  isRemoteExecutionHostId,
   isRepoOnCatalogHost,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -26,6 +27,11 @@ import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/r
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
+import {
+  assertNoWorktreeResidentProcesses,
+  type WorkspaceProcessesPolicy
+} from '../../../workspaces/removal/worktree-resident-processes'
+import { removedCheckoutPaths } from '../task-folder/removed-checkout-paths'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { teardownStops } from './owned-session-teardown-policy'
@@ -51,8 +57,7 @@ export async function removeOrphanOrFolderWorktree({
   cleanupHostId,
   removalHostId,
   repo,
-  force = false,
-  archive
+  requested
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
   store: RuntimeStore
@@ -60,10 +65,14 @@ export async function removeOrphanOrFolderWorktree({
   cleanupHostId?: ExecutionHostId
   removalHostId?: ExecutionHostId
   repo?: Repo
-  force?: boolean
-  /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
-  archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
+  /** Same opt-ins as worktree removal: archive runs only when the caller asked for hooks, and so does the process check. */
+  requested: {
+    force?: boolean
+    runHooks: boolean
+    allowFailedArchiveHook: boolean
+  } & WorkspaceProcessesPolicy
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
+  const force = requested.force === true
   if (!repo) {
     await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
     const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
@@ -133,12 +142,18 @@ export async function removeOrphanOrFolderWorktree({
   const existingMeta =
     readWorktreeMetaForRepo(store, removalTarget.id, repo) ??
     store.getWorktreeMeta(removalTarget.id)
+  // The folder itself stays; its Git companions are deleted after the archive hook and PTY teardown.
+  const companions =
+    existingMeta?.taskFolderRoot && !isRemoteExecutionHostId(removalHostId)
+      ? removedCheckoutPaths('', existingMeta.taskFolderMembers)
+      : []
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,
       anchorCheckoutPath: '',
       force
     })
+    await assertNoWorktreeResidentProcesses(companions, requested, 'remote')
   }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
@@ -146,17 +161,19 @@ export async function removeOrphanOrFolderWorktree({
     worktreeId: removalTarget.id,
     displayName: existingMeta?.displayName ?? repo.displayName,
     ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
-    runArchive: archive.runHooks,
-    allowFailure: archive.allowFailedArchiveHook,
+    runArchive: requested.runHooks,
+    allowFailure: requested.allowFailedArchiveHook,
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
   // Without --run-hooks, look at the folder only to warn, and never start its stopped WSL distro for that.
   const archiveSkipped =
-    !archive.runHooks &&
+    !requested.runHooks &&
     isRepoOnCatalogHost(repo) &&
     (await hasEffectiveArchiveScriptAsync(repo, undefined, {
       canReadFilesystem: async () => !(await blockedWslDistroForPath(repo.path))
     }))
+  // The hook can leave a process in a companion, so check again before any teardown.
+  await assertNoWorktreeResidentProcesses(companions, requested, 'remote')
   // Use the resolved SSH owner, including executionHostId-only rows; runtime-nested targets belong to that environment's namespace.
   const folderHost = parseExecutionHostId(removalHostId)
   const folderConnectionId = folderHost?.kind === 'ssh' ? folderHost.targetId : null
