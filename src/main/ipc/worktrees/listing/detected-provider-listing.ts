@@ -26,6 +26,7 @@ import {
 } from './folder-workspace-catalog'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
 import { getFolderWorkspaceRootId } from '../folder-workspace-model'
+import { isPerforceCopyRowForRepo } from '../../../../shared/worktree/perforce-copy-worktree'
 import {
   findExactRepoOwner,
   hasConflictingStoredWorktreeOwner,
@@ -94,7 +95,9 @@ export async function listDetectedWorktreesForCapturedRepo(
       const allWorktreeMeta = store.getAllWorktreeMeta()
       for (const worktreeId in allWorktreeMeta) {
         if (
-          (worktreeId === rootId || worktreeId.startsWith(instancePrefix)) &&
+          (worktreeId === rootId ||
+            worktreeId.startsWith(instancePrefix) ||
+            isPerforceCopyRowForRepo(repo, worktreeId, allWorktreeMeta[worktreeId])) &&
           Object.hasOwn(allWorktreeMeta, worktreeId)
         ) {
           folderWorkspaceIds.push(worktreeId)

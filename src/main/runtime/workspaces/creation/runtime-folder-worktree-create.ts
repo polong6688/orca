@@ -13,11 +13,11 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import {
-  folderCreateResultWorktree,
   getRuntimeFolderWorkspaceInstanceId,
   mergeRuntimeFolderWorkspace
 } from '../catalog/runtime-folder-workspace'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
+import { createRuntimeFolderPerforceCopy, folderCopyResult } from './runtime-folder-perforce-copy'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type {
   WorktreeStartupDraftPaste,
@@ -85,7 +85,8 @@ export async function createRuntimeFolderWorktree(args: {
   const now = Date.now()
   const settings = deps.store.getSettings()
   const instanceId = randomUUID()
-  const worktreeId = getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
+  const copy = await createRuntimeFolderPerforceCopy(repo, request, settings)
+  const worktreeId = copy?.worktreeId ?? getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
   const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(
     request.displayName,
     request.displayNameKind,
@@ -106,6 +107,7 @@ export async function createRuntimeFolderWorktree(args: {
   const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
     deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
+      ...copy?.meta,
       ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
       ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
       ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
@@ -156,6 +158,7 @@ export async function createRuntimeFolderWorktree(args: {
       ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
     })
   )
+  copy?.recorded()
   args.onWorkspaceCreated?.(worktreeId)
   const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()
@@ -180,7 +183,7 @@ export async function createRuntimeFolderWorktree(args: {
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
   if (preparedSetup?.setup && deps.setup) {
     return {
-      worktree: folderCreateResultWorktree(worktree),
+      ...folderCopyResult(copy, worktree),
       ...(await startRuntimeFolderWorktreeSetupTerminals({
         request,
         repo,
@@ -292,7 +295,7 @@ export async function createRuntimeFolderWorktree(args: {
     )
   }
   return {
-    worktree: folderCreateResultWorktree(worktree),
+    ...folderCopyResult(copy, worktree),
     ...(startupTerminal ? { startupTerminal } : {}),
     ...(preparedSetup && request.awaitTerminalProvisioning
       ? { setupReceipt: buildRuntimeSetupReceipt(preparedSetup, false, null) }
