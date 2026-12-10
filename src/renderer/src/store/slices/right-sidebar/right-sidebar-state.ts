@@ -188,7 +188,12 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       })),
     clearAiVaultSearchFocusRequest: () => set({ aiVaultSearchFocusRequested: false }),
     setRightSidebarEffectiveTab: (tab) =>
-      set((s) => (s.rightSidebarEffectiveTab === tab ? {} : { rightSidebarEffectiveTab: tab })),
+      // An unmounting sidebar keeps its tab while a creation is open, so a cancel finds the tab shown before it.
+      set((s) =>
+        s.rightSidebarEffectiveTab === tab || (!tab && s.activePendingCreationId)
+          ? {}
+          : { rightSidebarEffectiveTab: tab }
+      ),
     setActivityBarPosition: (position) => set({ activityBarPosition: position })
   }
 }

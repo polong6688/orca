@@ -76,6 +76,11 @@ export function selectWorktreeCreationSurfaceShown(
   })
 }
 
+/** The workspace whose panels and Bot chrome the right sidebar shows: none during creation, which keeps the prior workspace active until handoff. */
+export function selectSidebarOwnerId(state: AppState): string | null {
+  return selectWorktreeCreationSurfaceShown(state) ? null : state.activeWorktreeId
+}
+
 // Why: the created row is listed before completion, so a user may already have opened it.
 export function isCreatedWorkspaceInView(
   state: Parameters<typeof isWorktreeCreationSelected>[0] & { activeWorktreeId: string | null },
