@@ -38,6 +38,7 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { isPinnedToProject } from '../../../../src/shared/sidebar-list/sections/section-order'
 
 export function HostWorkspaceList({
   controller,
@@ -140,7 +141,7 @@ export function HostWorkspaceList({
   )
   const { collapsedGroups } = controller
   const isSearching = state.search.trim().length > 0
-  const { groupBy, agentActivityDisplayMode } = state.view
+  const { groupBy, agentActivityDisplayMode, pinDefaultBranchToProject } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
   const reduced = useReduceMotion()
   const folds = useHostListFolds({
@@ -245,6 +246,11 @@ export function HostWorkspaceList({
                     : toggleWorktreeLineage
               }
               unsavedName={unsavedRename(renameDrafts, hostId, item)}
+              pinnedToProject={
+                groupBy === 'repo' &&
+                !isWorktreePinned(item, pinnedIds) &&
+                isPinnedToProject(item, pinDefaultBranchToProject)
+              }
               pairedHostId={hostId ?? null}
               // worktree.set resolves git worktrees only, so a folder workspace offers no swipe.
               {...(swipeable(item, view)
@@ -272,6 +278,7 @@ export function HostWorkspaceList({
       pinnedIds,
       repoLookById,
       groupBy,
+      pinDefaultBranchToProject,
       agentActivityDisplayMode,
       openWorktreeSession,
       statusLive,
