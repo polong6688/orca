@@ -70,7 +70,7 @@ export class ClaudeProfileRouter {
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
-  private readonly envReady: Promise<unknown>
+  readonly envReady: Promise<unknown>
   private envResolved: boolean
   constructor(
     private readonly args: {
@@ -216,7 +216,7 @@ export class ClaudeProfileRouter {
   async prepareAccount(accountId: string): Promise<string> {
     const profile = this.describe(accountId)
     const report = await this.setUp(profile).catch(() => null)
-    if (report?.outcome !== 'prepared') {
+    if (report?.outcome !== 'prepared' || report.surfaces['settings.json'] === 'failed') {
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
     }
     return profile.home
