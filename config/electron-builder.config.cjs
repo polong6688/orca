@@ -185,6 +185,12 @@ const nativeChatVisualsResource = {
   from: 'resources/native-chat-visuals',
   to: 'native-chat-visuals'
 }
+// The coordinator packs this chart into each joinable pool's download.
+const workerPoolChartResource = {
+  from: 'resources/fleet/worker-pool-chart',
+  to: 'fleet/worker-pool-chart',
+  filter: ['**/*', '!ci/**']
+}
 // SSH deploy resolves process.resourcesPath/relay; extraResources keeps bundles on real disk.
 const relayExtraResource = {
   from: 'out/relay',
@@ -242,6 +248,7 @@ const commonExtraResources = [
   skillFreshnessResources,
   ...agentBrowserSkillResources,
   nativeChatVisualsResource,
+  workerPoolChartResource,
   emojiShortcodeDatasetResource
 ]
 // electron-builder replaces these defaults when `depends` is configured; retain
