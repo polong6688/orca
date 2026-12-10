@@ -2,6 +2,7 @@ import { basename } from '@/lib/path'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import { isHideableTestPath } from '../../../../../../shared/git/status/hideable-test-path'
 import {
   buildSourceControlTree,
   compactSourceControlTree,
@@ -49,20 +50,25 @@ function getEntrySearchText(entry: CombinedDiffFileTreeEntry): string {
 export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
   entries,
   query,
-  excludedExtensions
+  excludedExtensions,
+  hideTestFiles = false
 }: {
   entries: readonly CombinedDiffFileTreeEntry[]
   query: string
   excludedExtensions: ReadonlySet<string>
+  hideTestFiles?: boolean
 }): readonly CombinedDiffFileTreeEntry[] {
   if (isCombinedDiffFileTreeQueryTooLarge(query)) {
     return []
   }
   const normalizedQuery = query.trim().toLowerCase()
-  if (normalizedQuery.length === 0 && excludedExtensions.size === 0) {
+  if (normalizedQuery.length === 0 && excludedExtensions.size === 0 && !hideTestFiles) {
     return entries
   }
   return entries.filter((entry) => {
+    if (hideTestFiles && isHideableTestPath(entry.path)) {
+      return false
+    }
     if (excludedExtensions.size > 0 && excludedExtensions.has(getEntryExtension(entry))) {
       return false
     }

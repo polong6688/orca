@@ -16667,7 +16667,12 @@
             "operationResolveLabel": "Resolve conflicts with AI",
             "operationRunChangedTitle": "Nothing was aborted",
             "operationRunChangedDescription": "The operation changed after Abort was chosen. Check its current state and try again.",
-            "operationRunUnknown": "Can't tell which run is paused, so Abort is off here. Refresh Source Control, or abort it in a terminal."
+            "operationRunUnknown": "Can't tell which run is paused, so Abort is off here. Refresh Source Control, or abort it in a terminal.",
+            "hiddenTestFiles_one": "{{count}} test file hidden",
+            "hiddenTestFiles_other": "{{count}} test files hidden",
+            "showTestFiles": "Show",
+            "hideTestFiles": "Hide test files",
+            "showTestFilesTooltip": "Show test files"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Could not start the selected agent.",
@@ -18877,7 +18882,8 @@
           "21783df79f": "Collapse file tree",
           "481e63ca52": "Files",
           "resizeFileTree": "Resize file tree",
-          "39b6b9e4e4": "Committed"
+          "39b6b9e4e4": "Committed",
+          "testFiles": "Test files"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Clear Notes",
