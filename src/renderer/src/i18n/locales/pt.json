@@ -24559,6 +24559,17 @@
         "notesCopied": "Notas copiadas. Descartar fecha sem adicioná-las à mensagem.",
         "notesCopyFailed": "Não foi possível copiar as notas."
       },
+      "runInTerminal": "Executar",
+      "runRunning": "Executando…",
+      "runExited": "Saída {{code}}",
+      "runTimedOut": "Interrompido após 5 minutos",
+      "runClosed": "O terminal fechou antes de terminar",
+      "runFailed": "Não foi possível executar",
+      "runShowOutput": "Mostrar saída",
+      "runHideOutput": "Ocultar saída",
+      "runReplyLabel": "Responder ao comando",
+      "runReplyPlaceholder": "Digite uma resposta, Enter para enviar",
+      "runStop": "Parar",
       "harnessSwitch": {
         "pendingNextTurn": "Mudará para {{agent}} na sua próxima mensagem"
       }
