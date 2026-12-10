@@ -65,6 +65,8 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
         members: members.map((member) => ({
           id: member.id,
           displayName: member.displayName,
+          name: member.name,
+          email: member.email,
           avatarUrl: member.avatarUrl
         })),
         meta: { workspaceId: team.workspaceId, returned: members.length }
