@@ -6,6 +6,7 @@ import {
   BOT_ITEM_ACTIVITY_DRAW_EVENT,
   BOT_ITEM_COMMENT_SLOT_ATTRIBUTE
 } from './use-bot-item-activity-window'
+import { BOT_TRANSCRIPT_LEAVE_END_EVENT } from '../use-bot-transcript-follow'
 
 /** Marks a card so a jump can find it. */
 export const BOT_ITEM_COMMENT_ATTRIBUTE = 'data-bot-item-comment-id'
@@ -78,6 +79,25 @@ export function revealBotItemComment(
     return
   }
   flash(target, still)
+}
+
+/** A link to the item the right sidebar already shows: back to its top, its header lit as a jumped-to
+ *  comment is. Not the inbox popover's item; the header sits first in the item's scroller. */
+export function revealOpenBotItem(): void {
+  const header = document.querySelector<HTMLElement>(
+    '[data-right-sidebar-panel] [data-bot-item-header]'
+  )
+  if (!header) {
+    return
+  }
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const scroller = header.parentElement
+  // Else the next activity scrolls back down. At the top already there is nothing to leave.
+  if (scroller && scroller.scrollTop > 0) {
+    scroller.dispatchEvent(new Event(BOT_TRANSCRIPT_LEAVE_END_EVENT))
+  }
+  scroller?.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' })
+  flash(header, still)
 }
 
 /** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open. */
