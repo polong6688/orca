@@ -1001,6 +1001,7 @@ import {
 import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
+  HostedReviewDetectProvider,
   HostedReviewForBranch
 } from './source-control/hosted-review-params'
 import {
@@ -2003,6 +2004,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'host.wsl.listDistros': null,
   'hostedReview.create': HostedReviewCreate,
   'hostedReview.createStacked': HostedReviewCreate,
+  'hostedReview.detectProvider': HostedReviewDetectProvider,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'jira.addIssueComment': IssueCommentOfJiraParams,
