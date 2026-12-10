@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- vi.waitFor's default frame deadline is too tight beside other ACP suites.
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -134,9 +135,10 @@ async function openChat(
   })
   const request = async (method: string, index = 0, target = agent, timeout?: number) => {
     const frames = () => target.frames.filter((frame) => frame.method === method)
+    // A full ACP test selection can starve this frame past vi.waitFor's 1s default.
     await vi.waitFor(
       () => expect(frames(), JSON.stringify(target.frames)).toHaveLength(index + 1),
-      timeout ? { timeout } : undefined
+      { timeout: timeout ?? 5_000 }
     )
     return frames()[index]!
   }
