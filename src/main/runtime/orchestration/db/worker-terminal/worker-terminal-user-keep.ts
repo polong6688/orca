@@ -78,12 +78,15 @@ export function keepWorkerTerminalOpen(this: OrchestrationDb, paneKey: string): 
   }
 }
 
-/** Undoes Keep open; a finished worker gets a fresh countdown from `restAt`, held (null) while its agent works. */
+/** Undoes Keep open: start a quiet countdown or bound the wait while the agent works. */
 export function allowWorkerTerminalAutoClose(
   this: OrchestrationDb,
   paneKey: string,
   restAt: (resource: WorkerTerminalResourceRow) => number | null
 ): number {
+  const freshCountdownIds: string[] = []
+  const suspendedIds: string[] = []
+  let rearmed = 0
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const update = this.db.prepare(
@@ -93,25 +96,45 @@ export function allowWorkerTerminalAutoClose(
                 THEN owner_dispatch_id ELSE auto_release_dispatch_id END,
               auto_release_at = CASE WHEN ${OWNER_RELEASABLE_SQL} THEN ? END,
               updated_at = datetime('now')
-        WHERE id = ? AND ${KEPT_RESOURCE_SQL}`
+        WHERE id = ? AND ${KEPT_RESOURCE_SQL}
+        RETURNING CASE WHEN ${OWNER_RELEASABLE_SQL} THEN
+          CASE WHEN auto_release_at IS NULL THEN 'suspended' ELSE 'countdown' END
+        END AS countdown_state`
     )
-    let changed = 0
     for (const candidate of findResources(this, paneKey, KEPT_RESOURCE_SQL)) {
       const resource = this.getWorkerTerminalResource(candidate.id)
       const restMs = resource ? restAt(resource) : null
       const deadline =
         restMs === null ? null : toSqliteUtcTimestamp(restMs + WORKER_AUTO_CLOSE_GRACE_MS)
-      changed += Number(update.run(deadline, candidate.id).changes)
+      const changed = update.get(deadline, candidate.id)
+      if (!changed) {
+        continue
+      }
+      rearmed += 1
+      if (changed.countdown_state === 'countdown') {
+        freshCountdownIds.push(candidate.id)
+      } else if (changed.countdown_state === 'suspended') {
+        suspendedIds.push(candidate.id)
+      }
     }
     this.db.exec('COMMIT')
-    if (changed > 0) {
-      this.workerTerminalAutoReleaseListener?.()
-    }
-    return changed
   } catch (error) {
     this.db.exec('ROLLBACK')
     throw error
   }
+  for (const id of freshCountdownIds) {
+    this.autoReleaseSuspendedAtMs.delete(id)
+  }
+  const nowMs = Date.now()
+  for (const id of suspendedIds) {
+    if (!this.autoReleaseSuspendedAtMs.has(id)) {
+      this.autoReleaseSuspendedAtMs.set(id, nowMs)
+    }
+  }
+  if (rearmed > 0) {
+    this.workerTerminalAutoReleaseListener?.()
+  }
+  return rearmed
 }
 
 /** Called before a stop changes anything: a refused stop must leave the worker and its authority as they were. */

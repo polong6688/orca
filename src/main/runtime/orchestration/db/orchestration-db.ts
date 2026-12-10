@@ -49,6 +49,8 @@ class OrchestrationDbCore {
   hasAnyDispatchContextsCache: boolean | undefined
   // Armed auto-release pane keys, invalidated on any worker_terminal_resources write via TEMP triggers.
   armedAutoReleasePaneKeys: Set<string> | null = null
+  // First suspend per resource: retry loops must not restart the auto-release bound.
+  readonly autoReleaseSuspendedAtMs = new Map<string, number>()
   localMutationCallerFingerprint: string | undefined
   // Restart recovery reads durable re-armed rows; only the post-transaction notification queue is in memory.
   pendingMailHandBacks: MailHandBack[] = []
@@ -224,8 +226,7 @@ class OrchestrationDbCore {
       -- Named by INDEXED BY in listUnreadBotRequests, so they must exist however the file was made.
       CREATE INDEX IF NOT EXISTS idx_bot_requests_to_bot
         ON bot_requests(to_bot_id, message_id);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id
-        ON messages(id) WHERE read = 0;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id ON messages(id) WHERE read = 0;
       ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)

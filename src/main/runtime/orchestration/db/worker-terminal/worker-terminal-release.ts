@@ -288,7 +288,7 @@ export function releaseDeadWorkerTerminalInTransaction(
       content: output.content
     })
   }
-  database.db
+  const { changes } = database.db
     .prepare(
       `UPDATE worker_terminal_resources
        SET release_state = 'released', ownership_state = 'released', retained_reason = NULL,
@@ -306,6 +306,9 @@ export function releaseDeadWorkerTerminalInTransaction(
       params.resourceId,
       params.processIncarnation
     )
+  if (changes > 0) {
+    database.autoReleaseSuspendedAtMs.delete(params.resourceId)
+  }
   return database.getWorkerTerminalResource(params.resourceId) ?? resource
 }
 
