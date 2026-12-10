@@ -3037,6 +3037,29 @@ html.native-shell .app-layout {
   background: color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
 }
 
+/* Why: the Option delete button sits over the end of the title row; hide what it covers instead of reflowing every row (#54022).
+   Hidden, the line project chip also stops taking clicks meant for the button; a focused chip or indicator stays so focus is not dropped. */
+[data-worktree-card-hover-trigger]:is(:hover, :focus-within)
+  [data-worktree-card-title-row]:has(> [data-workspace-delete-quick-action])
+  :is(
+    [data-worktree-card-slot='time'],
+    [data-worktree-card-slot='working'],
+    [data-worktree-card-slot='monitoring'],
+    [data-worktree-card-slot='offline'],
+    [data-worktree-card-title-indicators]:not(:focus-within),
+    [data-worktree-card-line-repo]:not(:focus-within)
+  ) {
+  visibility: hidden;
+}
+
+/* Why: a keyboard-focused chip or indicator keeps the row's end; the button stays out of its way. */
+[data-worktree-card-title-row]:has(
+    :is([data-worktree-card-line-repo], [data-worktree-card-title-indicators]):focus-within
+  )
+  > [data-workspace-delete-quick-action] {
+  visibility: hidden;
+}
+
 /* Why: one multi-selected look for every list on the card surface (workspaces and
    agents); after the hover rules so it wins, and never on the active/open row. */
 [data-worktree-card-surface][data-worktree-card-selected]:not([data-worktree-card-active]) {
