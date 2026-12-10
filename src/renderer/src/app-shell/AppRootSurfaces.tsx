@@ -71,7 +71,8 @@ import {
   SetupGuideTelemetryObserver,
   SshPassphraseDialog,
   StatusBar,
-  WorkspaceCleanupDialog
+  WorkspaceCleanupDialog,
+  WorkspaceStatusPicker
 } from './root-surfaces/app-root-lazy-surfaces'
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
@@ -218,6 +219,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <WorktreeJumpPalette />
           </ModalBoundary>
         ) : null}
+        {mountedLazyModalIds.has('workspace-status-picker') ? <WorkspaceStatusPicker /> : null}
         {mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
             <SetupGuideModal />
