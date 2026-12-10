@@ -23416,12 +23416,13 @@
           "inactiveDescription_one": "1일 동안 활동이 없습니다.",
           "inactiveDescription_other": "{{count}}일 동안 활동이 없습니다.",
           "checking": "해당하는 워크스페이스 확인 중…",
-          "checkFailed": "해당하는 워크스페이스를 확인할 수 없습니다."
+          "checkFailed": "해당하는 워크스페이스를 확인할 수 없습니다.",
+          "botWorkspacesDescription": "bot이 작업을 마치고 그 작업이 반영되면 워크스페이스가 삭제됩니다. 7일 동안 활동이 없는 경우에도 삭제됩니다. 커밋하지 않은 변경 사항이 있으면 워크스페이스를 유지하며, 병합되지 않은 브랜치는 보존합니다."
         },
         "protection": {
           "title": "보호",
           "keepIgnoredFiles": "무시된 파일이 있는 워크스페이스 유지",
-          "keepIgnoredFilesDescription": ".env, 로컬 설정 같은 파일은 복구할 수 없습니다. node_modules와 빌드 결과물은 포함하지 않습니다.",
+          "keepIgnoredFilesDescription": "이 보호 기능은 ‘Delete finished bot workspaces’ 규칙에 적용되지 않습니다. .env, 로컬 설정 같은 파일은 복구할 수 없습니다. node_modules와 빌드 결과물은 포함하지 않습니다.",
           "alwaysKeptLabel": "항상 유지",
           "alwaysKeptList": "고정한 워크스페이스, 실행 중인 에이전트 또는 터미널, 저장하지 않은 편집기 변경, 커밋하지 않은 변경, 푸시하지 않은 커밋."
         },

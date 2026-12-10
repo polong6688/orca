@@ -25348,12 +25348,13 @@
           "inactiveDescription_other": "Sem atividade há {{count}} dias.",
           "inactiveDescription_many": "Sem atividade há {{count}} dias.",
           "checking": "Verificando quais espaços de trabalho correspondem…",
-          "checkFailed": "Não foi possível verificar quais espaços de trabalho correspondem."
+          "checkFailed": "Não foi possível verificar quais espaços de trabalho correspondem.",
+          "botWorkspacesDescription": "O espaço de trabalho é excluído quando o bot termina e seu trabalho é integrado, ou após 7 dias de inatividade. Se houver alterações não commitadas, o espaço de trabalho é mantido. Branches não mescladas são preservadas."
         },
         "protection": {
           "title": "Proteção",
           "keepIgnoredFiles": "Manter espaços de trabalho com arquivos ignorados",
-          "keepIgnoredFilesDescription": "Arquivos como .env e configurações locais não podem ser recuperados. node_modules e saídas de build não contam.",
+          "keepIgnoredFilesDescription": "Esta proteção não se aplica à regra “Delete finished bot workspaces”. Arquivos como .env e configurações locais não podem ser recuperados. node_modules e saídas de build não contam.",
           "alwaysKeptLabel": "Sempre mantidos",
           "alwaysKeptList": "Espaços de trabalho fixados, agentes ou terminais em execução, alterações não salvas no editor, alterações não commitadas, commits não enviados."
         },

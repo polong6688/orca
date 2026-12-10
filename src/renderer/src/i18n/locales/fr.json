@@ -24226,7 +24226,7 @@
         "protection": {
           "title": "Protection",
           "keepIgnoredFiles": "Conserver les espaces de travail contenant des fichiers ignorés",
-          "keepIgnoredFilesDescription": "Les fichiers comme .env et la configuration locale ne peuvent pas être récupérés. node_modules et les sorties de build ne comptent pas.",
+          "keepIgnoredFilesDescription": "Cette protection ne s'applique pas à la règle « Delete finished bot workspaces ». Les fichiers comme .env et la configuration locale ne peuvent pas être récupérés. node_modules et les sorties de build ne comptent pas.",
           "alwaysKeptLabel": "Toujours conservés",
           "alwaysKeptList": "Espaces de travail épinglés, agents ou terminaux en cours d'exécution, modifications non enregistrées dans l'éditeur, modifications non validées, commits non poussés."
         },

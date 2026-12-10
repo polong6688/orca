@@ -23677,7 +23677,7 @@
         "protection": {
           "title": "Protección",
           "keepIgnoredFiles": "Conservar espacios de trabajo con archivos ignorados",
-          "keepIgnoredFilesDescription": "Los archivos como .env y la configuración local no se pueden recuperar. node_modules y la salida de compilación no cuentan.",
+          "keepIgnoredFilesDescription": "Esta protección no se aplica a la regla «Delete finished bot workspaces». Los archivos como .env y la configuración local no se pueden recuperar. node_modules y la salida de compilación no cuentan.",
           "alwaysKeptLabel": "Siempre se conservan",
           "alwaysKeptList": "Espacios de trabajo fijados, agentes o terminales en ejecución, cambios sin guardar en el editor, cambios sin confirmar y confirmaciones sin enviar."
         },

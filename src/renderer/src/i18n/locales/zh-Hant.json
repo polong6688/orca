@@ -23824,7 +23824,7 @@
         "protection": {
           "title": "保護",
           "keepIgnoredFiles": "有 Git 忽略的檔案時保留工作區",
-          "keepIgnoredFilesDescription": ".env 和本機設定之類的檔案無法復原。node_modules 和建置輸出不算在內。",
+          "keepIgnoredFilesDescription": "這項保護不適用於「Delete finished bot workspaces」規則。像 .env 和本機設定這類檔案無法復原。node_modules 和建置輸出不算在內。",
           "alwaysKeptLabel": "一律保留",
           "alwaysKeptList": "已固定的工作區、執行中的代理程式或終端機、編輯器中未儲存的變更、未提交的變更、未推送的提交。"
         },

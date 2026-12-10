@@ -24227,7 +24227,7 @@
         "protection": {
           "title": "Koruma",
           "keepIgnoredFiles": "Yok sayılan dosyalar içeren çalışma alanlarını koru",
-          "keepIgnoredFilesDescription": ".env ve yerel yapılandırma dosyaları silinirse kurtarılamaz. node_modules ve derleme çıktıları bu korumanın kapsamına girmez.",
+          "keepIgnoredFilesDescription": "Bu koruma “Delete finished bot workspaces” kuralı için geçerli değildir. .env ve yerel yapılandırma dosyaları silinirse kurtarılamaz. node_modules ve derleme çıktıları bu korumanın kapsamına girmez.",
           "alwaysKeptLabel": "Her zaman korunur",
           "alwaysKeptList": "Sabitlenmiş çalışma alanları, çalışan ajan veya terminaller, düzenleyicide kaydedilmemiş değişiklikler, commit edilmemiş değişiklikler ve push edilmemiş commit’ler."
         },
