@@ -1,12 +1,15 @@
 import { existsSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { shareClaudeProfileHistory } from './claude-profile-history'
 import {
   claudeProfileMarkerPath,
   prepareClaudeProfileDirectory,
+  resolveClaudeDefaultHome,
   type ClaudeProfileDescriptor
 } from '../claude-profile-paths'
 import { provisionClaudeProfile } from './claude-profile-provisioning'
+import { isClaudeProfileSettingsLinkedTo } from './claude-profile-settings-link'
 import {
   ClaudeProfileSurfaceError,
   createClaudeProfileReport,
@@ -63,8 +66,23 @@ export async function provisionClaudeAccountProfile(args: {
     }
   }
   const installHooks = args.installHooks
-  await runClaudeProfileSurface(report, 'hooks', () => {
-    if (!installHooks) {
+  const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
+  // Skip profile hook install only when linked to a default home the global hook installer already owns.
+  const globalHookHomes = new Set([
+    resolve(args.userHome, '.claude'),
+    ...(process.env.CLAUDE_CONFIG_DIR?.trim()
+      ? [resolve(process.env.CLAUDE_CONFIG_DIR.trim())]
+      : [])
+  ])
+  await runClaudeProfileSurface(report, 'hooks', async () => {
+    if (
+      !installHooks ||
+      (globalHookHomes.has(resolve(defaultHome)) &&
+        (await isClaudeProfileSettingsLinkedTo(
+          join(defaultHome, 'settings.json'),
+          join(home, 'settings.json')
+        )))
+    ) {
       return 'absent'
     }
     const status = installHooks({ configDir: home })
