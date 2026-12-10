@@ -74,10 +74,16 @@ export type RateLimitsApi = {
   get: () => Promise<RateLimitState>
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<RateLimitState>
   refreshOnOwnerReturn: () => Promise<void>
-  refreshCodexForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
+  refreshCodexForTarget: (
+    target: RateLimitRuntimeTarget,
+    explicit?: boolean
+  ) => Promise<RateLimitState>
   consumeCodexResetCredit: () => Promise<CodexRateLimitResetResult>
   useClaudeResetGrant: (request: UseClaudeResetGrantRequest) => Promise<ClaudeRateLimitResetResult>
-  refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
+  refreshClaudeForTarget: (
+    target: RateLimitRuntimeTarget,
+    explicit?: boolean
+  ) => Promise<RateLimitState>
   fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
   fetchInactiveCodexAccounts: (force?: boolean) => Promise<void>
   refreshGrok: () => Promise<RateLimitState>

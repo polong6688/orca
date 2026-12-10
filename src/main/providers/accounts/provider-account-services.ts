@@ -1,4 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { allowBackgroundProviderProbes } from '../../../shared/privacy/privacy-policy'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import type { Store } from '../../persistence/loading-store/store'
@@ -41,7 +42,7 @@ export function createProviderAccountServices(
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
-  rateLimits.setUsageNetworkPaused(store.getSettings().privacyModeEnabled === true)
+  rateLimits.setUsageNetworkPaused(!allowBackgroundProviderProbes(store.getSettings()))
   const accountSwitchingEnabled = () => true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
@@ -111,7 +112,7 @@ export function createProviderAccountServices(
   )
   store.onSettingsChanged((updates, settings) => {
     if ('privacyModeEnabled' in updates) {
-      rateLimits.setUsageNetworkPaused(settings.privacyModeEnabled === true)
+      rateLimits.setUsageNetworkPaused(!allowBackgroundProviderProbes(settings))
     }
     void agentView.reconcile(settings)
     if (

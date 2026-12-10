@@ -137,6 +137,18 @@ function migrateBrowserSavedAgentPermission(stored: Partial<GlobalSettings>) {
   return permission
 }
 
+export function isStoredSettingsObject(raw: string | null): boolean {
+  if (!raw) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
+}
+
 export function mergeSettings(
   base: GlobalSettings,
   updates: Partial<GlobalSettings>,
