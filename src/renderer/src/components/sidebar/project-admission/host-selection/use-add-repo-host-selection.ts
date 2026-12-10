@@ -24,6 +24,16 @@ import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { defaultWslHostForAddProject } from './add-repo-default-wsl-host'
 import { addRepoOpenTargetHostId } from './add-repo-open-target-host'
 
+const LAST_HOST_KEY = 'orca.add-project.last-host'
+
+function rememberedHostId(): ExecutionHostId | null {
+  try {
+    return parseExecutionHostId(window.localStorage.getItem(LAST_HOST_KEY))?.id ?? null
+  } catch {
+    return null
+  }
+}
+
 export function useAddRepoHostSelection({
   isOpen,
   setStep,
@@ -86,7 +96,9 @@ export function useAddRepoHostSelection({
     : undefined
   const hostsById = useMemo(() => indexExecutionHostsById(hostOptions), [hostOptions])
   const preferredHost = preferredHostId ? hostsById.get(preferredHostId) : undefined
-  const defaultHost = defaultHostId ? hostsById.get(defaultHostId) : undefined
+  const rememberedId = isOpen ? rememberedHostId() : null
+  const remembered = rememberedId ? hostsById.get(rememberedId) : undefined
+  const contextHost = defaultHostId ? hostsById.get(defaultHostId) : undefined
   const focusedHost = isOpen
     ? hostsById.get(getSettingsFocusedExecutionHostId(settings))
     : undefined
@@ -98,7 +110,8 @@ export function useAddRepoHostSelection({
   )
   const openTargetHostId = addRepoOpenTargetHostId({
     preferredHost,
-    defaultHost,
+    rememberedHost: remembered,
+    defaultHost: contextHost,
     defaultWslHost,
     focusedHost,
     pairedWebRuntimeHost,
@@ -147,17 +160,29 @@ export function useAddRepoHostSelection({
   const displayedHostId = requestedHostPending ? (requestedHost?.id ?? null) : selectedHostId
   const selectedParsedHost = parseExecutionHostId(selectedHostId)
 
+  const rememberSelection = useCallback(
+    (hostId: ExecutionHostId) => {
+      setSelectedAddProjectHostId(hostId)
+      try {
+        window.localStorage.setItem(LAST_HOST_KEY, hostId)
+      } catch {
+        // Storage may be unavailable in private browsing.
+      }
+    },
+    [setSelectedAddProjectHostId]
+  )
+
   const handleSelectAddProjectHost = useCallback(
     async (hostId: ExecutionHostId): Promise<boolean> => {
       const host = selectableHostOptions.find((candidate) => candidate.id === hostId)
       if (!host || !canSelectAddRepoHost(host)) {
         return false
       }
-      setSelectedAddProjectHostId(hostId)
+      rememberSelection(hostId)
       setStep('add')
       return true
     },
-    [selectableHostOptions, setSelectedAddProjectHostId, setStep]
+    [selectableHostOptions, rememberSelection, setStep]
   )
 
   const handleConnectAddProjectHost = useCallback(
@@ -168,7 +193,7 @@ export function useAddRepoHostSelection({
         // Main publishes the WSL host's progress; the row turns selectable once its server answers.
         try {
           await window.api.runtimeEnvironments.connect({ selector: parsed.environmentId })
-          setSelectedAddProjectHostId(hostId)
+          rememberSelection(hostId)
           return true
         } catch (err) {
           toast.error(
@@ -211,7 +236,7 @@ export function useAddRepoHostSelection({
         if (state?.status !== 'connected') {
           return false
         }
-        setSelectedAddProjectHostId(hostId)
+        rememberSelection(hostId)
         setStep('add')
         setHostSelectorOpen(false)
         return true
@@ -239,7 +264,7 @@ export function useAddRepoHostSelection({
     [
       selectableHostOptions,
       setHostSelectorOpen,
-      setSelectedAddProjectHostId,
+      rememberSelection,
       setSshConnectionState,
       setStep,
       sshConnectionStates
