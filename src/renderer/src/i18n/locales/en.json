@@ -24457,6 +24457,9 @@
       },
       "steer": {
         "unread": "Steer · waiting to be read"
+      },
+      "jiraPeek": {
+        "unavailable": "No summary for this issue."
       }
     },
     "tab": {
