@@ -37,6 +37,7 @@ import {
 import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
+  protected abstract clearStaleAgentStateOnReturnToShell(ptyId: string): boolean
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
   protected readonly ptysById = this.terminalIdentity.ptys
   readonly handles = this.terminalIdentity.handles
@@ -318,6 +319,9 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     getPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
     touchSnapshot: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId),
     pendingAttach: (ptyId) => this.mainDaemonAttachments.pending(ptyId),
+    onReturnToShell: (ptyId) => {
+      this.clearStaleAgentStateOnReturnToShell(ptyId)
+    },
     finishDelayedSnapshot: (ptyId, changed) => {
       if (this.mobileSessionTabListeners.size > 0) {
         this.mobileSessionTabsAgentStatusHeartbeat.observeSemanticTitle(ptyId)

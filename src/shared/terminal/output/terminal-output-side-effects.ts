@@ -292,6 +292,10 @@ export function createTerminalTitleTracker(
       return agentTracker?.restoreLastExit(confirmedStatus) ?? null
     },
     forgetAgentStatus(): void {
+      clearStaleTitleTimer()
+      if (lastEmittedTitle !== null && detectAgentStatusFromTitle(lastEmittedTitle) !== null) {
+        lastEmittedTitle = null
+      }
       agentTracker?.forgetStatus()
     },
     getLastNormalizedTitle: () => lastEmittedTitle,

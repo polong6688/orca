@@ -3,7 +3,7 @@ import {
   isQuarterCircleSpinnerOnlyAgentTitle
 } from '../../../../shared/agent-status/title/agent-title-status'
 import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+import { isBareShellProcessName } from '../../../../shared/agent-status/process/shell-process-detection'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -134,6 +134,9 @@ export class RuntimeTerminalAgentStatusQuery {
           status: isRunningAgent ? terminal.titleStatus : null
         }
       }
+      if (await this.terminalHasShellForegroundProcess(handle, ptyId)) {
+        return { handle, isRunningAgent: false, status: null }
+      }
       return { handle, isRunningAgent: true, status: terminal.titleStatus }
     }
 
@@ -255,7 +258,7 @@ export class RuntimeTerminalAgentStatusQuery {
       return false
     }
     this.assertTerminalAgentStatusPtyBinding(handle, ptyId)
-    if (!foregroundProcess || !isShellProcess(foregroundProcess)) {
+    if (!isBareShellProcessName(foregroundProcess)) {
       return false
     }
     const confirmationController = this.deps.getController()
