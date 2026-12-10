@@ -13,6 +13,34 @@ it('keeps expressions and formula-like text quoted unless formulas are wanted', 
   ])
 })
 
+it('keeps every formula-like input that is not a lone numeric literal quoted', () => {
+  const values = [
+    [
+      '=1e3',
+      '@1e3',
+      '-1e3*2',
+      '+.5-A1',
+      '-2.E-4/B2',
+      '-1e3&"x"',
+      '+1e3 ',
+      '-1\n=HYPERLINK("x")',
+      '--1',
+      '+-1',
+      '-1e',
+      '-1e+',
+      '-.',
+      '-.e3',
+      '-1.2.3',
+      '-1e3e3',
+      '-1,5',
+      '-0x1F',
+      '-Infinity',
+      '-1e3%'
+    ]
+  ]
+  expect(cellsForInput(values, false)).toEqual([values[0].map((cell) => `'${cell}`)])
+})
+
 it('leaves a leading-dot-only or sign-only cell alone when it is not a number', () => {
   // A lone "." or "+" starts a formula-ish entry but is not a numeric literal.
   expect(cellsForInput([['.', '+']], false)).toEqual([['.', "'+"]])
