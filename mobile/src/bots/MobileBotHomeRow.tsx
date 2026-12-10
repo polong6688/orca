@@ -1,5 +1,12 @@
 import type React from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type AccessibilityActionEvent,
+  type AccessibilityActionInfo
+} from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import { BoldMatches } from './MobileBotPreviewMatches'
@@ -259,6 +266,8 @@ export function MobileBotRowView({
   disabled = false,
   onPress,
   onLongPress,
+  accessibilityActions,
+  onAccessibilityAction,
   titleTrailing = null,
   titleMark = null,
   accessibilityAction
@@ -284,6 +293,8 @@ export function MobileBotRowView({
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
+  accessibilityActions?: readonly AccessibilityActionInfo[]
+  onAccessibilityAction?: (event: AccessibilityActionEvent) => void
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
   titleMark?: React.ReactNode
@@ -316,6 +327,8 @@ export function MobileBotRowView({
         accessibilityAction ? { expanded: accessibilityAction.expanded } : undefined
       }
       accessibilityRole="button"
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       accessibilityLabel={[
         title,
         accessibilityContext,
