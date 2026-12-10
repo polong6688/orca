@@ -4,11 +4,13 @@ import type { ProjectSectionRepo } from '../../../../src/shared/sidebar-list/sec
 import type { WorkspaceRowFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import type {
+  MobileBotAvatarSource,
   MobileBotChatLineFacts,
   MobileBotChatPagingFacts,
   MobileBotChatRowFacts,
-  MobileBotAvatarSource,
+  MobileBotFolderRowFacts,
   MobileBotGroupRowFacts,
+  MobileBotMemberRowFacts,
   MobileBotRowFacts
 } from '../../bots/host-bot-row-facts'
 
@@ -62,6 +64,14 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botFacts?: MobileBotRowFacts
   /** Set on a group's hidden home row, which the Bots section draws as the room. */
   botGroupFacts?: MobileBotGroupRowFacts
+  /** A named Bot folder, drawn over its first visible descendant's row. */
+  botFolder?: MobileBotFolderRowFacts
+  /** A flat search hit's folder ancestors, unfolded when the row opens. */
+  botSidebarReveal?: { hostKey: string; folderIds: readonly string[] }
+  /** A second room membership, drawn as a compact link to the bot. */
+  botMember?: MobileBotMemberRowFacts
+  /** Indentation inside the Bots tree, in addition to a bot's chats' own depth. */
+  botTreeDepth?: number
   botWorkspace?: true
   /** A bot or group row after the first in the Bots list, which draws its own divider above. */
   botDivider?: true

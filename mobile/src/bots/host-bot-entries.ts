@@ -26,7 +26,7 @@ import type {
 } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
-import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
+import { botStatusLine, hostBotActivityAt, mobileBotAvatarSource } from './host-bot-row-facts'
 import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
 import {
   botPurposeSnippet,
@@ -49,6 +49,7 @@ import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
+import type { MobileBotSidebarFold } from './bot-sidebar-fold-store'
 
 export type HostBotSectionInputs = {
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
@@ -73,14 +74,18 @@ export type HostBotSectionInputs = {
   /** This phone's chat folds and worker paging steps, by `botChatFoldKey`. */
   chatFolds: Readonly<Record<string, BotChatFold>>
   chatSteps: Readonly<Record<string, number>>
+  /** This phone's Bot folder and room folds, kept on the device. */
+  botSidebarFolds?: Readonly<Record<string, MobileBotSidebarFold>>
   t: Translate
 }
 
 /** One bot or group of one host, drawn, before the one list arranges them. */
 export type DrawnBotEntry = {
+  /** The host-qualified bot or room key. */
+  hostKey: string
   entry:
-    | { kind: 'bot'; bot: { name: string; paused: boolean } }
-    | { kind: 'group'; group: { name: string } }
+    | { kind: 'bot'; id: string; bot: { name: string; paused: boolean } }
+    | { kind: 'group'; id: string; group: { name: string } }
   items: WorkspaceListItem[]
   preview?: NonNullable<Section['botPreview']>[number]
   activity: BotSidebarEntryActivity
@@ -116,9 +121,6 @@ function phonePurposeSnippet(
     : cut
 }
 
-const matches = (row: Worktree, query: string): boolean =>
-  row.displayName.toLowerCase().includes(query)
-
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
 function placeWorkerLine(
   line: WorkspaceListItem,
@@ -146,7 +148,7 @@ export function drawHostBotEntries(
   hosts: BotHostNames
 ): { drawn: DrawnBotEntry[]; listed: Set<string>; total: number } {
   const shown = inputs.drawRow
-  const { hostId } = listing
+  const { hostId, offline } = listing
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
   const folderHomes = hostRows.flatMap((row) => {
@@ -166,13 +168,10 @@ export function drawHostBotEntries(
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
-  const offline = listing.offline
   const host =
     hostId === LOCAL_EXECUTION_HOST_ID
       ? undefined
       : { id: hostId, label: listing.hostLabel, ...(offline ? { word: offline } : {}) }
-  const activityAt = (rows: readonly Worktree[]): number =>
-    Math.max(0, ...rows.map((row) => row.lastActivityAt ?? 0).filter(Number.isFinite))
   for (const entry of entries) {
     const { home } = entry
     listed.add(identity(home.row))
@@ -190,7 +189,7 @@ export function drawHostBotEntries(
             bots: botsById,
             agentByPaneKey,
             homeRow: home.row,
-            homeActivityAt: activityAt([home.row])
+            homeActivityAt: hostBotActivityAt([home.row])
           })
         )
       }
@@ -223,7 +222,6 @@ export function drawHostBotEntries(
     })
     const status = foldBotStatus(preview.status, bot.paused)
     const upNext = offline ? 0 : (listing.unseen?.[bot.id] ?? 0)
-    const needsYou = listing.needsYou?.[bot.id] ?? 0
     // A down host's requests are its last read, so its line leaves them out.
     const access = offline
       ? []
@@ -286,7 +284,7 @@ export function drawHostBotEntries(
         waits: listing.waits?.[bot.id] ?? [],
         workers: workerCounts,
         // As the desktop's line counts them: its items and the people asking, beside its rows' asks.
-        itemsNeedingYou: needsYou + access.length
+        itemsNeedingYou: (listing.needsYou?.[bot.id] ?? 0) + access.length
       },
       ...(access[0] ? { askedForAccess: accessRequestPerson(access[0]) } : {}),
       statusLine: botStatusLine(dot, bot.paused, inputs.t),
@@ -312,11 +310,14 @@ export function drawHostBotEntries(
       }
     }
     const placed = chatItems ?? lines.map(place)
-    const shownLines = query ? placed.filter((line) => matches(line.row, query)) : placed
+    const shownLines = query
+      ? placed.filter((line) => line.row.displayName.toLowerCase().includes(query))
+      : placed
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }
     drawn.push({
+      hostKey: `${hostId}/${entry.id}`,
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
       // Every listed workspace counts, nested ones too: Hide bot workspaces lists them under this bot alone.
@@ -338,7 +339,7 @@ export function drawHostBotEntries(
       activity: {
         ...hostBotActivity(preview, botFacts.line, offline, [drawnHome, ...lines]),
         // Other people's work never moves it up the list.
-        activityAt: activityAt([home.row, ...statusWorkers])
+        activityAt: hostBotActivityAt([home.row, ...statusWorkers])
       }
     })
   }

@@ -6171,6 +6171,15 @@
       "heading": "Connect a service",
       "connect": "Connect {{service}}"
     },
+    "folders": {
+      "expand": "Expand {{name}}",
+      "collapse": "Collapse {{name}}",
+      "unreadCount": "{{count}} unread"
+    },
+    "members": {
+      "openHomeChat": "Open {{name}}’s Home Chat",
+      "openHome": "Open {{name}}"
+    },
     "section": {
       "title": "Bots",
       "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
@@ -6179,6 +6188,8 @@
       "reorder": "Reorder…"
     },
     "groups": {
+      "expand": "Expand {{name}}",
+      "collapse": "Collapse {{name}}",
       "manageMembers": "Manage members",
       "newGroup": "New group",
       "cancel": "Cancel",

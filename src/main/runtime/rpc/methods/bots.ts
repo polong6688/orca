@@ -39,9 +39,9 @@ import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
-import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { readRuntimeBotSidebar } from './bots-sidebar-folders'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -104,8 +104,8 @@ export const BOT_METHODS = [
           ...bot,
           itemActivityMarks: bot.itemActivityMarks ?? {}
         })),
-        // The host's Bot options, so a phone lists its bots as this sidebar does.
-        botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
+        // The host's Bot options and folder organization, so a phone lists its bots as this sidebar does.
+        ...readRuntimeBotSidebar(runtime),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {

@@ -33,8 +33,10 @@ import {
   MobileBotRowStatus,
   MobileBotUpNextCount
 } from './MobileBotRowBadges'
+import { MobileBotFoldButton, MobileBotGroupFoldButton } from './MobileBotFoldButton'
 import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { mobileBotTreeInset } from './mobile-bot-tree-depth'
 
 /** The bot's home opens through the same workspace control as every other row. */
 export function MobileBotHomeRow({
@@ -135,6 +137,11 @@ export function MobileBotHomeRow({
               healthLabel={bot.host.word}
             />
           ) : null}
+          {bot.folderPath ? (
+            <Text numberOfLines={1} style={styles.folderPath}>
+              {bot.folderPath}
+            </Text>
+          ) : null}
           {placeSource ? <MobileConnectorSourceIcon source={placeSource} size={12} /> : null}
         </>
       }
@@ -157,16 +164,10 @@ export function MobileBotHomeRow({
           ) : null}
           {bot.upNext ? <MobileBotUpNextCount count={bot.upNext} /> : null}
           {fold ? (
-            <Pressable
-              onPress={(event) => {
-                event.stopPropagation()
-                fold.toggle()
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={fold.label}
-              accessibilityState={{ expanded: !view.lineageCollapsed }}
-              aria-expanded={!view.lineageCollapsed}
-              style={styles.fold}
+            <MobileBotFoldButton
+              label={fold.label}
+              expanded={!view.lineageCollapsed}
+              onPress={fold.toggle}
             >
               {view.lineageCollapsed ? (
                 // The status of its most urgent live workspace, then how many it has in all.
@@ -176,10 +177,11 @@ export function MobileBotHomeRow({
                 </>
               ) : null}
               <Chevron size={14} color={colors.textMuted} />
-            </Pressable>
+            </MobileBotFoldButton>
           ) : null}
         </>
       }
+      treeDepth={view.botTreeDepth}
     />
   )
 }
@@ -190,6 +192,7 @@ export function MobileBotGroupRow({
   facts,
   isReadOnly,
   divider = false,
+  treeDepth = 0,
   onPress,
   onLongPress
 }: {
@@ -197,11 +200,12 @@ export function MobileBotGroupRow({
   facts: MobileBotGroupRowFacts
   isReadOnly: boolean
   divider?: boolean
+  treeDepth?: number
   onPress: () => void
   onLongPress?: () => void
 }) {
-  const t = useMobileTranslation()
   const now = useSharedNow(30_000)
+  const t = useMobileTranslation()
   const line = mobileBotGroupLine(
     facts.group,
     facts.members.length + (facts.group.remoteMembers?.length ?? 0),
@@ -233,6 +237,7 @@ export function MobileBotGroupRow({
       active={item.isActive}
       dimmed={down}
       divider={divider}
+      treeDepth={treeDepth}
       disabled={isReadOnly}
       onPress={onPress}
       onLongPress={
@@ -243,6 +248,7 @@ export function MobileBotGroupRow({
             }
           : undefined
       }
+      titleTrailing={<MobileBotGroupFoldButton facts={facts} name={item.displayName} />}
     />
   )
 }
@@ -261,6 +267,7 @@ export function MobileBotRowView({
   active = false,
   dimmed = false,
   divider = false,
+  treeDepth = 0,
   disabled = false,
   onPress,
   onLongPress,
@@ -286,6 +293,7 @@ export function MobileBotRowView({
   /** A hairline above it, from its text's edge: the Bots list's rows draw their own, since a
    *  bot's chats and lines under it have none. */
   divider?: boolean
+  treeDepth?: number
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
@@ -299,6 +307,8 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const inset = treeDepth > 0 ? mobileBotTreeInset(treeDepth) : null
+  const dividerInset = inset === null ? null : { left: inset + 32 + spacing.md }
   return (
     <Pressable
       onPress={onPress}
@@ -335,10 +345,11 @@ export function MobileBotRowView({
         <MotionView
           style={[
             styles.row,
+            inset === null ? null : { paddingLeft: inset },
             pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
           ]}
         >
-          {divider ? <View style={styles.divider} /> : null}
+          {divider ? <View style={[styles.divider, dividerInset]} /> : null}
           <View style={styles.avatar}>{avatar}</View>
           <View style={styles.main}>
             <View style={styles.titleRow}>
@@ -353,12 +364,8 @@ export function MobileBotRowView({
               >
                 {title}
               </Text>
-              {titleMark ? (
-                <>
-                  {titleMark}
-                  <View style={styles.fill} />
-                </>
-              ) : null}
+              {titleMark || null}
+              {titleMark ? <View style={styles.fill} /> : null}
               {titleTrailing}
             </View>
             <View style={styles.activity}>
@@ -409,18 +416,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   unread: { fontWeight: '600' },
   // Paused or offline: greyer text at full opacity, the line naming the state.
   titleDimmed: { color: colors.textSecondary },
-  fold: {
-    minWidth: 44,
-    minHeight: 44,
-    marginVertical: -12,
-    flexDirection: 'row',
-    gap: spacing.xs,
-    alignItems: 'center',
-    justifyContent: 'flex-end'
-  },
   count: { ...type.meta, color: colors.textMuted },
   chats: { ...type.rowSubtitle, color: colors.textSecondary },
   activity: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxs },
+  folderPath: { ...type.meta, maxWidth: '50%', color: colors.textMuted },
   preview: { ...type.rowSubtitle, flex: 1, color: colors.textSecondary },
   previewDimmed: { color: colors.textMuted },
   previewAsking: { color: colors.agentQuestion },

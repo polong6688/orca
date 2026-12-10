@@ -16,7 +16,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useBots } from '@/lib/bot-catalog'
-import { openBotGroup } from '@/lib/bot-group-catalog'
 import { refreshBotGroups } from '@/lib/bot-group-list'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
@@ -41,17 +40,26 @@ import {
   botGroupUnchanged
 } from '../../../../shared/bots/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
-import { toast } from 'sonner'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  openCreatedBotGroup,
+  placeCreatedSubgroup,
+  type CreatedSubgroupPlacement
+} from './bot-group-placement'
 
 export function BotGroupMembersDialog({
   group,
+  subgroup,
+  initialMembers,
   onClose
 }: {
   group?: BotGroup
+  subgroup?: CreatedSubgroupPlacement
+  initialMembers?: readonly Bot[]
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const parentGroupName = subgroup?.parentName
   const listedBots = useBots()
   // A room on this computer can also hold bots on paired computers; a paired server's room holds
   // only that server's bots. A paired web window's bots all live on its one server.
@@ -67,9 +75,11 @@ export function BotGroupMembersDialog({
     [allBots]
   )
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
-  const [name, setName] = useState(group?.name ?? '')
+  const [name, setName] = useState(
+    () => group?.name ?? suggestGroupName(initialMembers?.map((bot) => bot.name) ?? []) ?? ''
+  )
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
-  const [selected, setSelected] = useState<string[]>(savedKeys)
+  const [selected, setSelected] = useState(() => initialMembers?.map(botRefKey) ?? savedKeys)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
   const [popped, setPopped] = useState<string | null>(null)
@@ -160,10 +170,13 @@ export function BotGroupMembersDialog({
         group ? 'bots.groups.update' : 'bots.groups.create',
         group ? { groupId: group.id, revision: group.revision, ...roster } : roster
       )
+      if (!group && subgroup) {
+        await placeCreatedSubgroup(saved, subgroup)
+      }
       await refreshBotGroups()
       onClose()
       if (!group) {
-        openCreatedGroup(saved)
+        openCreatedBotGroup(saved)
       }
     } catch (error) {
       setError(botErrorText(error))
@@ -184,7 +197,7 @@ export function BotGroupMembersDialog({
           ? t('bots.groups.saving', 'Saving…')
           : group
             ? t('bots.groups.save', 'Save')
-            : t('bots.groups.create', 'Create')}
+            : t('bots.groups.create', 'Create group chat')}
       </Button>
     </>
   )
@@ -205,17 +218,23 @@ export function BotGroupMembersDialog({
             ? 'sm:max-w-md'
             : 'w-[calc(100%-2rem)] max-w-md grid-rows-[auto_auto_auto_minmax(3.5rem,1fr)] sm:max-w-md'
         }
-        {...(!group && { 'aria-describedby': undefined })}
+        {...(!group && !parentGroupName && { 'aria-describedby': undefined })}
       >
         <DialogHeader className={group ? undefined : 'shrink-0 text-left'}>
           <DialogTitle size={group ? 'default' : 'compact'} className={group ? undefined : 'mr-6'}>
             {group
               ? t('bots.groups.manageMembers', 'Manage members')
-              : t('bots.groups.newGroup', 'New group')}
+              : parentGroupName
+                ? t('bots.groups.newSubgroupTitle', 'New nested group chat')
+                : t('bots.groups.newGroup', 'New group chat')}
           </DialogTitle>
-          {group ? (
+          {group || parentGroupName ? (
             <DialogDescription>
-              {t('bots.groups.dialogDescription', 'Bots in a group share one room.')}
+              {parentGroupName
+                ? t('bots.groups.newSubgroupDescription', 'Create a group chat under {{name}}.', {
+                    name: parentGroupName
+                  })
+                : t('bots.groups.dialogDescription', 'Bots share one conversation.')}
             </DialogDescription>
           ) : null}
         </DialogHeader>
@@ -242,7 +261,7 @@ export function BotGroupMembersDialog({
               spellCheck={false}
               value={name}
               maxLength={BOT_GROUP_NAME_MAX_LENGTH}
-              placeholder={t('bots.groups.namePlaceholder', 'Name your group')}
+              placeholder={t('bots.groups.namePlaceholder', 'Name your group chat')}
               onChange={(event) => setName(event.target.value)}
               onKeyDown={(event) => {
                 if (!takeSuggestionOnTab(event, suggestion, setName) && event.key === 'Enter') {
@@ -344,7 +363,7 @@ export function BotGroupMembersDialog({
                 })
               }
             >
-              {t('bots.groups.deleteGroup', 'Delete group')}
+              {t('bots.groups.deleteGroup', 'Delete group chat')}
             </Button>
           ) : null}
           {missing ? (
@@ -358,28 +377,6 @@ export function BotGroupMembersDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** Opens a group just made. It exists now, so a failed open is a toast with Retry: pressing
- *  Create again would make a second group. */
-function openCreatedGroup(group: BotGroup): void {
-  void openBotGroup(group).catch((error: unknown) =>
-    toast.error(
-      translate('bots.groups.createdNotOpened', 'Created “{{name}}”, but couldn’t open it.', {
-        name: group.name
-      }),
-      {
-        id: `bot-group-open:${group.id}`,
-        description: botErrorText(error),
-        // Time to read which computer and reach Retry.
-        duration: 10000,
-        action: {
-          label: translate('bots.groups.retryOpen', 'Retry'),
-          onClick: () => openCreatedGroup(group)
-        }
-      }
-    )
   )
 }
 
@@ -404,6 +401,6 @@ function missingText(missing: ReturnType<typeof botGroupMissing>): string | null
     : missing === 'pickOne'
       ? translate('bots.groups.pickOne', 'Pick a bot')
       : missing === 'nameIt'
-        ? translate('bots.groups.nameIt', 'Name the group')
+        ? translate('bots.groups.nameIt', 'Name the group chat')
         : null
 }
