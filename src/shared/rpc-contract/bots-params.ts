@@ -217,6 +217,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    pinnedAt,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
@@ -295,6 +296,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         member.workspaceId === undefined ||
         telegramBotIds.has(member.workspaceId)
     )
+  }
+  if (pinnedAt === null) {
+    delete next.pinnedAt
+  } else if (pinnedAt !== undefined) {
+    next.pinnedAt = pinnedAt
   }
   if (permissionMode === null) {
     delete next.permissionMode
