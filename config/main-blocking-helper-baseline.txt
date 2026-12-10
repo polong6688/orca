@@ -498,7 +498,7 @@
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
 23 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
-3 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
+2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
@@ -652,7 +652,7 @@
 1 src/main/ipc/worktrees/removal/remove-folder-workspace.ts
 1 src/main/ipc/worktrees/removal/remove-registered-local-worktree.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
-5 src/main/ipc/worktrees/worktree-remote.ts
+4 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
@@ -1236,7 +1236,6 @@
 1 src/main/runtime/workspaces/creation/runtime-folder-worktree-setup.ts
 1 src/main/runtime/workspaces/creation/runtime-group-folder-setup.ts
 2 src/main/runtime/workspaces/creation/runtime-local-worktree-create.ts
-1 src/main/runtime/workspaces/creation/runtime-local-worktree-materialization.ts
 3 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 4 src/main/runtime/workspaces/removal/runtime-registered-local-worktree-removal.ts
 1 src/main/runtime/workspaces/removal/workspace-registration-removal.ts
