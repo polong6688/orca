@@ -5922,6 +5922,7 @@
     }
   },
   "bots": {
+    "quotaPauseLabel": "Pause below 1% remaining quota",
     "link": {
       "updateOrca": "Update Orca",
       "openRequestFailed": "Couldn’t open request",
