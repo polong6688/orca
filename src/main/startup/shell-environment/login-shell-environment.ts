@@ -3,6 +3,11 @@ import { delimiter, win32 as pathWin32 } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import {
+  isPosixPwshShell,
+  posixPwshCommandArgs,
+  resolvePosixPaneShellPathBy
+} from '../../pty/shell-startup/posix-pwsh'
+import {
   PROBE_MARKER_ENV_VAR,
   resolveProfileLoadingFallbackShell,
   resolveProfileLoadingShell,
@@ -64,30 +69,51 @@ function processEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.Proces
   )
 }
 
-const POWERSHELL_ENVIRONMENT_DUMP =
-  `$values = @{}; [Environment]::GetEnvironmentVariables().GetEnumerator() | ` +
-  `ForEach-Object { $values[[string]$_.Key] = [string]$_.Value }; ` +
-  `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ` +
-  `[Console]::Write('${START_MARKER}'); ` +
-  `[Console]::Write(($values | ConvertTo-Json -Compress)); ` +
-  `[Console]::Write('${END_MARKER}')`
+function powerShellEnvironmentDump(values: string): string {
+  return (
+    `$values = ${values}; [Environment]::GetEnvironmentVariables().GetEnumerator() | ` +
+    `ForEach-Object { $values[[string]$_.Key] = [string]$_.Value }; ` +
+    `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ` +
+    `[Console]::Write('${START_MARKER}'); ` +
+    `[Console]::Write(($values | ConvertTo-Json -Compress)); ` +
+    `[Console]::Write('${END_MARKER}')`
+  )
+}
 
-function shellProbe(shell: string): string[] | null {
+const POWERSHELL_ENVIRONMENT_DUMP = powerShellEnvironmentDump('@{}')
+// Unix env names are case-sensitive, and @{} would merge PATH and Path into one key.
+const POSIX_POWERSHELL_ENVIRONMENT_DUMP = powerShellEnvironmentDump(
+  '[System.Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)'
+)
+
+type ShellProbe = { args: string[]; output: 'posix' | 'powershell' }
+
+function shellProbe(shell: string): ShellProbe | null {
   if (process.platform !== 'win32') {
+    if (isPosixPwshShell(shell)) {
+      // pwsh rejects -ilc.
+      return { args: posixPwshCommandArgs(POSIX_POWERSHELL_ENVIRONMENT_DUMP), output: 'powershell' }
+    }
     const command =
       `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; ` + `printf '\\0${END_MARKER}\\0'`
-    return ['-ilc', command]
+    return { args: ['-ilc', command], output: 'posix' }
   }
   if (resolveWindowsShellStartupFamily(shell) === 'posix') {
     // Git Bash's own env holds MSYS paths (/c/..., TEMP=/tmp); a native child sees the converted values native agents get.
     const encoded = Buffer.from(POWERSHELL_ENVIRONMENT_DUMP, 'utf16le').toString('base64')
-    return ['-ilc', `powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ${encoded}`]
+    return {
+      args: [
+        '-ilc',
+        `powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ${encoded}`
+      ],
+      output: 'powershell'
+    }
   }
   const basename = pathWin32.basename(shell).toLowerCase()
   if (basename !== 'powershell.exe' && basename !== 'pwsh.exe') {
     return null
   }
-  return ['-NoLogo', '-Command', POWERSHELL_ENVIRONMENT_DUMP]
+  return { args: ['-NoLogo', '-Command', POWERSHELL_ENVIRONMENT_DUMP], output: 'powershell' }
 }
 
 function parsePosixEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
@@ -129,14 +155,19 @@ function parsePowerShellEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
   }
 }
 
-function spawnShellAndReadEnvironment(
+async function spawnShellAndReadEnvironment(
   shell: string,
   env: NodeJS.ProcessEnv,
   timeoutMs = SPAWN_TIMEOUT_MS
 ): Promise<NodeJS.ProcessEnv | null> {
-  const args = shellProbe(shell)
-  if (!args) {
-    return Promise.resolve(null)
+  const probe = shellProbe(shell)
+  if (!probe) {
+    return null
+  }
+  const deadline = Date.now() + timeoutMs
+  const program = await resolvePosixPaneShellPathBy(shell, env.PATH ?? '', deadline)
+  if (program === null) {
+    return null
   }
   return new Promise((resolve) => {
     let settled = false
@@ -144,8 +175,8 @@ function spawnShellAndReadEnvironment(
     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
     const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
     const child = spawnProcess({
-      program: shell,
-      args,
+      program,
+      args: probe.args,
       env: childEnv,
       detached: shellProbeDetached()
     })
@@ -159,10 +190,13 @@ function spawnShellAndReadEnvironment(
       lifetime.release()
       resolve(value)
     }
-    const timer = setTimeout(() => {
-      lifetime.kill()
-      finish(null)
-    }, timeoutMs)
+    const timer = setTimeout(
+      () => {
+        lifetime.kill()
+        finish(null)
+      },
+      Math.max(0, deadline - Date.now())
+    )
     child.stdin.on('error', () => {})
     child.stdout.on('error', () => finish(null))
     child.stderr.on('error', () => {})
@@ -173,7 +207,7 @@ function spawnShellAndReadEnvironment(
     child.on('close', () => {
       const output = Buffer.concat(chunks)
       const parsed =
-        process.platform === 'win32'
+        probe.output === 'powershell'
           ? parsePowerShellEnvironment(output)
           : parsePosixEnvironment(output)
       if (parsed && !hadProbeMarker) {
