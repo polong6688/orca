@@ -49,6 +49,16 @@ export async function resolveOpenCodeModelLaunchRoute(
   options: Pick<StartupScope, 'inputs' | 'cwd' | 'hostIdentity'>
 ) {
   const { inputs } = options
+  const model = inputs.sessionOptions?.model
+  if (
+    typeof model !== 'string' ||
+    model.trim().length === 0 ||
+    Object.entries(inputs.sessionOptions ?? {}).some(
+      ([key, value]) => key !== 'model' && value !== undefined
+    )
+  ) {
+    refuseModel()
+  }
   const command =
     inputs.cmdOverrides.opencode ||
     getTuiAgentLaunchCommand(TUI_AGENT_CONFIG.opencode, inputs.platform)
@@ -86,6 +96,19 @@ export async function resolveOpenCodeModelLaunchRoute(
   if (!legacy && !isVerifiedOpenCodeConfigModelVersion(capabilities?.version)) {
     refuseModel(OPENCODE_MODEL_VERSION_REFUSAL)
   }
+  if (!legacy) {
+    if (inputs.agentArgs?.trim()) {
+      refuseModel()
+    }
+    if (
+      resolveOpenCodeLaunchModelConfig({
+        configContent: env.OPENCODE_CONFIG_CONTENT,
+        model
+      }) === null
+    ) {
+      refuseModel(OPENCODE_MODEL_CONFIG_REFUSAL)
+    }
+  }
   return { command, env, legacy }
 }
 
@@ -117,9 +140,6 @@ export async function prepareOpenCodeModelStartupInputs(
   const { command, env, legacy } = await resolveOpenCodeModelLaunchRoute(options)
   if (legacy) {
     return { inputs }
-  }
-  if (inputs.agentArgs?.trim()) {
-    refuseModel()
   }
   const executable = await resolveOpenCodeDirectModelExecutable({
     command,
