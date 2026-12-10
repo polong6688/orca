@@ -33772,5 +33772,13 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "orcaProfiles": {
+    "reopenNotice": {
+      "okButton": "OK",
+      "detail": "Reopen Orca to finish.",
+      "switchedTitle": "Profile switched",
+      "movedTitle": "Project moved"
+    }
   }
 }
