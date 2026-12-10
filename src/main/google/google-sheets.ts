@@ -11,12 +11,7 @@ import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/go
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
-import { NUMERIC_LITERAL } from './google-sheets-numeric-literal'
-import {
-  requireUniqueUpsertKeys,
-  upsertKeyIdentity,
-  upsertRowFinder
-} from './google-sheets-upsert-keys'
+import { requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -186,6 +181,10 @@ export async function readAllTabs(
   }
 }
 
+/** A number Sheets should keep numeric: optional sign, then digits with an optional fraction or a
+ *  leading dot, and an optional exponent — e.g. 1, -2.5, +.5, 1., -1e3, -2.E-4. */
+const NUMERIC_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
 export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
   return values.map((row) =>
@@ -255,17 +254,17 @@ export async function upsertSheet(
   const existing = current.values.map((row) => row.map((cell) => asText(cell).trim()))
   const header = existing[0] ?? []
   const keyIndex = keyColumn(header, args.key, origin.column)
-  // Keys match the stored text, else its number; the formula escape applies only to what gets written.
+  // Keys match the stored text; the formula escape applies only to what gets written.
   const formulas = args.formulas === true
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => asText(row[keyIndex]).trim())
-  requireUniqueUpsertKeys(keys.map(upsertKeyIdentity), args.key)
-  const rowOf = upsertRowFinder(existing.map((line) => line[keyIndex] ?? ''))
+  requireUniqueUpsertKeys(keys, args.key)
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
   for (const [rowIndex, row] of rows.entries()) {
-    const at = rowOf(keys[rowIndex])
+    const key = keys[rowIndex]
+    const at = existing.findIndex((line, index) => index > 0 && line[keyIndex] === key)
     if (at === -1) {
       additions.push(row)
       continue
