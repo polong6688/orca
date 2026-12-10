@@ -20,7 +20,7 @@ import {
   formatUsagePercentageLabel
 } from '../usage/usage-percentage-label'
 import { getUsageHealthTone } from '../usage/usage-health-tone'
-import { UsageBar, UsageValue } from '../usage/usage-meter'
+import { getUsagePacePercentage, UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
@@ -69,7 +69,7 @@ export function AccountUsageGauge({
   )
   const headline = getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
-  const now = useResetCountdownClock([resetAt])
+  const now = useResetCountdownClock([resetAt, headline?.window.resetsAt])
   if (!headline) {
     if (usedSections(limits, t).length > 0 || isClaudeAccountNotChecked(limits)) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
@@ -127,6 +127,7 @@ export function AccountUsageGauge({
           usedPercent={headline.window.usedPercent}
           display={display}
           tone="health"
+          pacePercent={getUsagePacePercentage(headline.window, display, now)}
           className="h-[5px] w-[30px] shrink-0"
         />
         <UsageValue
