@@ -1,5 +1,6 @@
 import { botAutomationWhen } from '../../bots/bot-automation-when'
 import { AutomationWontFireNote } from './AutomationWontFireNote'
+import { runSessionDetailRows } from '../run-session/run-session-close-format'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -199,6 +200,7 @@ export function AutomationDetail({
       label: t('auto.components.automations.AutomationDetail.missedRunGrace', 'Missed-run grace'),
       value: formatGrace(automation.missedRunGraceMinutes, t)
     },
+    ...runSessionDetailRows(automation, t, intlLocale),
     {
       key: 'precheck',
       label: t('auto.components.automations.AutomationDetail.e353ab9516', 'Precheck'),
