@@ -38,7 +38,6 @@ import {
 import type { HostClaudeProfileRefresh } from './host-claude-profile-refresh'
 import { HostAccountLaunchEnvState } from './host-account-launch-env-state'
 import { subscribeRuntimeAccountChanges } from './runtime-account-change-subscription'
-import type { AccountUsageUpdate } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import {
   readRuntimeAccountsSnapshot,
   readStreamDataAccountsSnapshot,
@@ -68,8 +67,13 @@ export class RuntimeAccountController {
     private readonly onClaudeAccountSelected: ClaudeAccountSelectedHandler = async () => undefined
   ) {}
 
+  watchBotQuota?: (rates: RateLimitService) => () => void
+  private stopBotQuotaWatch?: () => void
+
   setServices(services: RuntimeAccountServices): void {
+    this.stopBotQuotaWatch?.()
     this.services = services
+    this.stopBotQuotaWatch = this.watchBotQuota?.(services.rateLimits)
   }
 
   setCommitMessageAgentEnvironment(resolvers: CommitMessageAgentEnvironmentResolvers): void {
@@ -307,11 +311,7 @@ export class RuntimeAccountController {
 
   onChanged(
     listener: (snapshot: RuntimeAccountsStreamSnapshot) => void,
-    onUsage?: (
-      updates: AccountUsageUpdate[],
-      legacy: AccountUsageUpdate[],
-      revision: number
-    ) => void
+    onUsage?: Parameters<typeof subscribeRuntimeAccountChanges>[3]
   ): () => void {
     return subscribeRuntimeAccountChanges(
       this.requireServices(),
